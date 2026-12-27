@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Emberpass</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="loading"><h1>Emberpass</h1><p>Raising the mountains…</p></div>
+<div id="hud" hidden>
+  <div id="top"><span id="status"></span></div>
+  <canvas id="map" width="360" height="360"></canvas>
+  <div id="speedo"><b id="speed">0</b><small>km/h</small><i id="gear">1</i><span id="surface"></span></div>
+  <ul id="riders"></ul>
+  <div id="chat"><ol id="log"></ol><form id="say"><input maxlength="200" placeholder="Say something…" autocomplete="off"></form></div>
+  <nav id="quick">
+    <button data-a="menu" title="Menu (Esc)">☰</button><button data-a="chat" title="Chat">💬</button><button data-a="emotes" title="Emotes">👋</button>
+    <button data-a="camera" title="Camera (C)">🎥</button><button data-a="photo" title="Photo mode (P)">📷</button><button data-a="reset" title="Back to road (R)">↺</button>
+  </nav>
+  <div id="emotes" hidden></div>
+</div>
+<div id="labels"></div>
+<div id="joy"><div id="knob"></div></div>
+<div id="touch" hidden></div>
+<div id="toasts" aria-live="polite"></div>
+<section id="panel" hidden></section>
+<div id="photo" hidden>
+  <label>Zoom <input id="p-fov" type="range" min="20" max="90" value="55"></label>
+  <label>Time <input id="p-time" type="range" min="0" max="24" step="0.1" value="17"></label>
+  <label><input id="p-dof" type="checkbox"> Depth of field</label>
+  <label>Focus <input id="p-focus" type="range" min="1" max="60" value="8"></label>
+  <div><button id="p-shot" class="go">Capture</button><button id="p-hide">Hide UI</button><button id="p-exit">Done</button></div>
+  <small>Drag to look. WASD or left thumb to move, Space / Shift for up and down.</small>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
