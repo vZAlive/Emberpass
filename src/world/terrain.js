@@ -1,6 +1,8 @@
 // Pure data (no three.js), so physics can be tested in Node.
+import { MAP } from './mapid.js';
+export const HIMALAYA = MAP === 'himalaya';
 export const HALF = 800, CELL = 4, N = HALF * 2 / CELL + 1;
-export const ROAD_HALF = 5, TRAIL_HALF = 2.4, WATER = 0, SNOWLINE = 92;
+export const ROAD_HALF = 5, TRAIL_HALF = 2.4, WATER = 0, SNOWLINE = HIMALAYA ? 52 : 92;
 
 export const rng = seed => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const hash = (x, z) => { let h = Math.imul(x, 374761393) ^ Math.imul(z, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -20,8 +22,10 @@ export const FALLS = { x: -455, z: -250 };
 function base(x, z) {
   const r = Math.hypot(x, z);
   let h = 5 + (fbm(x * 0.008, z * 0.008) - 0.45) * 26;
-  h += smooth(150, 420, -z + x * 0.25) * 48;                       // northern pass
-  h += smooth(430, 720, r + fbm(x * 0.004, z * 0.004) * 160 - 80) * (60 + ridged(x * 0.0055, z * 0.0055) * 230);
+  h += HIMALAYA
+    ? smooth(-40, -390, z) * 66 + ridged(x * 0.011, z * 0.011) * 9   // long climb to the pass
+    : smooth(150, 420, -z + x * 0.25) * 48;                          // northern pass
+  h += smooth(HIMALAYA ? 520 : 430, HIMALAYA ? 780 : 720, r + fbm(x * 0.004, z * 0.004) * 160 - 80) * (60 + ridged(x * 0.0055, z * 0.0055) * 230);
   const d = Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.25) + (noise(x * 0.03, z * 0.03) - 0.5) * 28;
   h = lerp(h, -9, smooth(LAKE.r + 45, LAKE.r - 35, d));
   return h;
@@ -57,10 +61,14 @@ function profileHeights(path, closed, window) {
   return path;
 }
 
-export const road = profileHeights(spline([
+const ROUTE = HIMALAYA ? [
+  [-30, 215], [130, 190], [245, 90], [215, -40], [315, -110], [330, -200], [200, -205], [130, -250], [240, -300], [330, -350],
+  [250, -430], [140, -400], [40, -390], [-90, -445], [-240, -400], [-300, -290], [-170, -270], [-140, -200], [-270, -130], [-330, -90], [-300, 70], [-200, 175],
+] : [
   [-30, 215], [130, 190], [245, 90], [215, -40], [310, -130], [390, -250], [280, -330], [330, -420],
   [180, -470], [40, -390], [-90, -445], [-240, -400], [-300, -290], [-230, -190], [-330, -90], [-300, 70], [-200, 175],
-], true, 4), true, 7);
+];
+export const road = profileHeights(spline(ROUTE, true, 4), true, 7);
 
 const start = road.reduce((a, p) => Math.hypot(p.x - 245, p.z - 90) < Math.hypot(a.x - 245, a.z - 90) ? p : a);
 export const trails = [
@@ -135,14 +143,14 @@ export function height(x, z) {
 // What the wheels touch: road or bridge deck first, then terrain.
 export function ground(x, z) {
   const r = nearRoad(x, z);
-  if (r.d < ROAD_HALF) return { y: Math.max(r.y, height(x, z)), surface: 'asphalt' };
+  if (r.d < ROAD_HALF) return { y: Math.max(r.y, height(x, z)), surface: HIMALAYA ? 'gravel' : 'asphalt' };
   const y = height(x, z);
   if (y < WATER - 0.15) return { y, surface: 'water' };
   const t = nearTrail(x, z);
   if (t.d < TRAIL_HALF) return { y: Math.max(t.y, y), surface: 'dirt' };
   if (y > SNOWLINE) return { y, surface: 'snow' };
   if (y < 1.6) return { y, surface: 'gravel' };
-  return { y, surface: 'grass' };
+  return { y, surface: HIMALAYA ? 'gravel' : 'grass' };
 }
 
 export const places = [
@@ -155,6 +163,10 @@ export const places = [
   { id: 'pass', name: 'Cloud Pass', x: 40, z: -390, r: 35 },
   { id: 'bridge', name: 'Willow Bridge', x: -0, z: 0, r: 30 },
 ];
+if (HIMALAYA) {
+  const names = { village: 'Khalsar Hamlet', fuel: 'Last Fuel Depot', eagle: 'Raven Ledge', falls: 'Glacier Melt Falls', camp: 'Riders’ Camp', ruin: 'Old Gompa', pass: 'Khardung La Top', bridge: 'Suspension Bridge' };
+  for (const p of places) p.name = names[p.id];
+}
 // Put the bridge marker where the road really crosses the river.
 const cross = road.reduce((a, p) => nearRiver(p.x, p.z).d < nearRiver(a.x, a.z).d ? p : a);
 Object.assign(places.find(p => p.id === 'bridge'), { x: cross.x, z: cross.z });
@@ -174,19 +186,19 @@ export function layout() {
     && places.every(p => Math.hypot(x - p.x, z - p.z) > p.r * 0.75);
   for (let i = 0; i < 26000 && trees.length < 7000; i++) {
     const x = rand() * 1400 - 700, z = rand() * 1400 - 700, y = height(x, z);
-    if (y < 1.8 || y > SNOWLINE + 18 || noise(x * 0.011 + 5, z * 0.011) < 0.47 || !clear(x, z, 4)) continue;
+    if (HIMALAYA ? y > 14 || y < 1.8 || rand() > 0.05 || !clear(x, z, 4) : y < 1.8 || y > SNOWLINE + 18 || noise(x * 0.011 + 5, z * 0.011) < 0.47 || !clear(x, z, 4)) continue;
     if (Math.abs(height(x + 4, z) - y) + Math.abs(height(x, z + 4) - y) > 5.5) continue;
     const leafy = y < 26 && noise(x * 0.02, z * 0.02 + 9) > 0.58;
     trees.push({ x, y, z, s: 0.7 + rand() * 0.8, a: rand() * 6.28, leafy, tint: rand() });
   }
-  for (let i = 0; i < 2600 && rocks.length < 900; i++) {
+  for (let i = 0; i < (HIMALAYA ? 9000 : 2600) && rocks.length < (HIMALAYA ? 3200 : 900); i++) {
     const x = rand() * 1300 - 650, z = rand() * 1300 - 650, y = height(x, z);
     if (y < -1 || !clear(x, z, 3)) continue;
     rocks.push({ x, y, z, s: 0.4 + rand() ** 3 * 3.2, a: rand() * 6.28 });
   }
   for (let i = 0; i < 9000 && flowers.length < 2200; i++) {
     const x = rand() * 900 - 450, z = rand() * 900 - 450, y = height(x, z);
-    if (y > 2 && y < 40 && noise(x * 0.03, z * 0.03) > 0.63 && clear(x, z, 1)) flowers.push({ x, y, z, s: 0.6 + rand() * 0.6, a: rand() * 6.28, tint: rand() });
+    if (!HIMALAYA && y > 2 && y < 40 && noise(x * 0.03, z * 0.03) > 0.63 && clear(x, z, 1)) flowers.push({ x, y, z, s: 0.6 + rand() * 0.6, a: rand() * 6.28, tint: rand() });
   }
   return { trees, rocks, flowers };
 }

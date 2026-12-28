@@ -6,7 +6,7 @@ export function createMinimap(canvas, onPick) {
   const b = back.getContext('2d'), img = b.createImageData(S, S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const h = T.height(x * 2 - T.HALF, y * 2 - T.HALF), k = (y * S + x) * 4;
-    const c = h < 0 ? [42, 92, 112] : h > T.SNOWLINE ? [205, 212, 222] : [46 + h * 0.9, 76 + h * 0.35, 50 + h * 0.5];
+    const c = h < 0 ? [42, 92, 112] : h > T.SNOWLINE ? [205, 212, 222] : T.HIMALAYA ? [128 + h * 0.5, 100 + h * 0.5, 66 + h * 0.6] : [46 + h * 0.9, 76 + h * 0.35, 50 + h * 0.5];
     const shade = 1 + Math.max(-0.3, Math.min(0.3, (h - T.height(x * 2 - T.HALF - 4, y * 2 - T.HALF - 4)) * 0.06));
     img.data.set([c[0] * shade, c[1] * shade, c[2] * shade, 255], k);
   }

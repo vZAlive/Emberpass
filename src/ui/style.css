@@ -34,12 +34,14 @@ h2 { font-weight:500; font-size:22px; margin-bottom:12px; }
 #top { position:fixed; top:max(10px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%); font-size:13px; text-shadow:0 1px 4px #000; white-space:nowrap; }
 #map { position:fixed; top:12px; right:12px; width:clamp(110px,22vw,180px); aspect-ratio:1; border-radius:50%; border:1px solid var(--line); background:var(--glass); cursor:crosshair; }
 #speedo { position:fixed; left:50%; bottom:max(14px,env(safe-area-inset-bottom)); transform:translateX(-50%); text-align:center; text-shadow:0 2px 10px rgba(0,0,0,.8); pointer-events:none; }
+#speedo.fp b,#speedo.fp small,#speedo.fp i { display:none; }
 #speedo b { font-size:54px; font-weight:200; font-variant-numeric:tabular-nums; }
 #speedo small { color:var(--dim); margin-left:4px; }
 #speedo i { display:inline-block; margin-left:12px; font-style:normal; color:var(--ember); font-size:22px; }
-#speedo span { display:block; font-size:12px; color:var(--dim); text-transform:capitalize; }
+#speedo span { display:block; font-size:12px; color:var(--dim); }
+#speedo span::first-letter { text-transform:uppercase; }
 #riders { position:fixed; right:14px; top:clamp(132px,24vw,204px); list-style:none; text-align:right; font-size:13px; text-shadow:0 1px 4px #000; }
-#quick { position:fixed; left:12px; top:12px; display:flex; gap:6px; }
+#quick { position:fixed; left:12px; top:12px; display:grid; grid-template-columns:repeat(8,auto); gap:6px; }
 #quick button { width:42px; height:42px; padding:0; background:var(--glass); }
 #emotes { position:fixed; left:12px; top:60px; display:grid; grid-template-columns:repeat(4,1fr); gap:6px; background:var(--glass); padding:8px; border-radius:14px; }
 #chat { position:fixed; left:12px; top:118px; width:min(320px,62vw); pointer-events:none; }
@@ -67,9 +69,11 @@ body.clean #photo, body.clean #toasts, body.clean #labels { display:none !import
 @media (max-width:600px) {
   #panel { left:8px; right:8px; width:auto; top:auto; bottom:8px; transform:none; max-height:72vh; padding:18px; }
   #panel.title { background:linear-gradient(0deg,rgba(10,12,20,.82),rgba(10,12,20,.3)); }
-  #quick { display:grid; grid-template-columns:repeat(3,38px); } #quick button { width:38px; height:38px; }
+  #quick { grid-template-columns:repeat(4,38px); } #quick button { width:38px; height:38px; }
   #map { width:100px; }
   #speedo { bottom:auto; top:8px; } #speedo b { font-size:32px; } #speedo small,#speedo span { font-size:10px; } #speedo span { max-width:110px; margin:auto; }
-  #top { top:122px; } #emotes { top:100px; } #chat { top:146px; }
+  #top { top:122px; } #emotes { top:100px; } #emotes { top:100px; } #chat { top:146px; }
 }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+@media (max-width:1100px) { #top { top:62px; } #toasts { top:92px; } #emotes { top:64px; } }
+@media (max-width:600px) { #top { top:122px; } #toasts { top:150px; } #emotes { top:100px; } }

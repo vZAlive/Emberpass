@@ -34,8 +34,9 @@ function birdGeo() {
 export function createWildlife(scene, seed, colliders) {
   const group = new THREE.Group(); scene.add(group);
   const animals = [];
-  const kinds = [['deer', 0x8a5a33, 16, 2, 30], ['fox', 0xb9561d, 5, 2.4, 40], ['rabbit', 0x9b8b78, 14, 3, 10], ['goat', 0xd8d2c2, 9, 1.4, 14]];
+  const kinds = T.HIMALAYA ? [['goat', 0xb9a98c, 28, 1.4, 16], ['fox', 0xa0703c, 3, 2.4, 40]] : [['deer', 0x8a5a33, 16, 2, 30], ['fox', 0xb9561d, 5, 2.4, 40], ['rabbit', 0x9b8b78, 14, 3, 10], ['goat', 0xd8d2c2, 9, 1.4, 14]];
   const geos = Object.fromEntries(kinds.map(k => [k[0], animalGeo(k[0])]));
+  if (T.HIMALAYA) geos.goat.scale(1.25, 1.25, 1.25);
   const rand = T.rng(seed ^ 77);
   for (const [kind, color, count, speed, range] of kinds) {
     const mat = lit({ color, roughness: 0.9 });

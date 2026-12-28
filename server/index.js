@@ -10,8 +10,9 @@ const MAX_ROOM = Math.min(Number(process.env.MAX_ROOM_SIZE || 16), 16);
 const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 const GRACE_MS = 30000;
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const WEATHERS = ['clear', 'cloudy', 'lightrain', 'heavyrain', 'storm', 'fog', 'snow', 'windy'];
+const MAPS = ['alpine', 'himalaya'];
 const EMOTES = ['wave', 'thumbs', 'laugh', 'sit', 'rev', 'flash', 'horn'];
 const DAY_SECONDS = 1200; // one full day in auto mode
 
@@ -63,6 +64,12 @@ function profile(m) {
   return {
     name: clean(m.name, 16) || 'Rider',
     bike: num(m.bike, 0, 5) | 0,
+    helmet: num(m.helmet, 0, 2) | 0,
+    helmetColor: num(m.helmetColor, 0, 0xffffff) | 0,
+    gloves: num(m.gloves, 0, 0xffffff) | 0,
+    pants: num(m.pants, 0, 0xffffff) | 0,
+    boots: num(m.boots, 0, 0xffffff) | 0,
+    backpack: !!m.backpack,
     paint: num(m.paint, 0, 0xffffff) | 0,
     rim: num(m.rim, 0, 0xffffff) | 0,
     suit: num(m.suit, 0, 0xffffff) | 0,
@@ -71,7 +78,7 @@ function profile(m) {
   };
 }
 const publicPlayer = p => ({ id: p.id, ...p.profile, state: p.state, away: !p.ws });
-const roomInfo = r => ({ host: r.host, locked: r.locked, max: r.max, code: r.code });
+const roomInfo = r => ({ host: r.host, locked: r.locked, max: r.max, code: r.code, map: r.map });
 
 function enter(ws, room, player, resumed) {
   player.ws = ws;
@@ -103,7 +110,7 @@ const handlers = {
   create(ws, m) {
     if (rooms.size >= 500) return send(ws, { t: 'error', msg: 'Server is full. Try again later.' });
     const room = {
-      code: newCode(), players: new Map(), nextId: 1, locked: false, mark: null,
+      code: newCode(), map: MAPS.includes(m.map) ? m.map : 'alpine', players: new Map(), nextId: 1, locked: false, mark: null,
       max: num(m.max, 2, MAX_ROOM, 8) | 0, seed: crypto.randomInt(1e9),
       env: { time: num(m.time, 0, 24, 17.3), weather: 'clear', auto: true, at: Date.now(), nextWeather: Date.now() + 150000 },
     };
@@ -127,9 +134,11 @@ const handlers = {
     enter(ws, room, makePlayer(room, m), false);
   },
   s(ws, m, room, p) {
-    if (!Array.isArray(m.s) || m.s.length !== 9 || !m.s.every(Number.isFinite)) return;
+    if (!Array.isArray(m.s) || (m.s.length !== 9 && m.s.length !== 12) || !m.s.every(Number.isFinite)) return;
     const [x, y, z, yaw, lean, pitch, steer, speed, flags] = m.s;
     const s = [num(x, -800, 800), num(y, -50, 400), num(z, -800, 800), num(yaw, -1e4, 1e4), num(lean, -1.4, 1.4), num(pitch, -1.6, 1.6), num(steer, -1, 1), num(speed, -30, 100), flags | 0];
+    // On foot (flag 16): walker x, z, heading. It may not stray far from the parked bike.
+    if ((s[8] & 16) && m.s.length === 12) s.push(num(m.s[9], s[0] - 80, s[0] + 80, s[0]), num(m.s[10], s[2] - 80, s[2] + 80, s[2]), num(m.s[11], -1e4, 1e4));
     const now = Date.now();
     // Reject impossible jumps. A reset (flag 8) is allowed at most every 3 s.
     if (p.state && p.at) {

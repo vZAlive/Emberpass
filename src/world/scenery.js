@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from './terrain.js';
 import { lit, U, windPatch } from './materials.js';
+import { canvasTexture } from '../bike/parts.js';
 
 const V = THREE.Vector3;
 
@@ -42,9 +43,9 @@ const farTree = () => paint(new THREE.ConeGeometry(1.9, 7, 5).translate(0, 4, 0)
 
 function terrainMesh(group) {
   const mat = lit({ roughness: 0.95, metalness: 0 }, shader => {
-    Object.assign(shader.uniforms, { uNoise: U.noiseTex, uWet: U.wet, uSnow: U.snow, uTime: U.time, uCloud: U.cloud });
+    Object.assign(shader.uniforms, { uNoise: U.noiseTex, uWet: U.wet, uSnow: U.snow, uTime: U.time, uCloud: U.cloud, uDry: { value: T.HIMALAYA ? 1 : 0 } });
     shader.vertexShader = 'varying vec3 vW; varying vec3 vN;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(position,1.0)).xyz; vN = normal;');
-    shader.fragmentShader = `uniform sampler2D uNoise; uniform float uWet, uSnow, uTime, uCloud; varying vec3 vW; varying vec3 vN;\n` + shader.fragmentShader
+    shader.fragmentShader = `uniform sampler2D uNoise; uniform float uWet, uSnow, uTime, uCloud, uDry; varying vec3 vW; varying vec3 vN;\n` + shader.fragmentShader
       .replace('#include <map_fragment>', `
         vec4 n1 = texture2D(uNoise, vW.xz * 0.004), n2 = texture2D(uNoise, vW.xz * 0.047), n3 = texture2D(uNoise, vW.xz * 0.31);
         float slope = 1.0 - normalize(vN).y;
@@ -55,7 +56,12 @@ function terrainMesh(group) {
         vec3 col = grass * (0.7 + 0.65 * n3.g);
         col = mix(col, vec3(0.36,0.29,0.18) * (0.8 + 0.4 * n3.b), 1.0 - smoothstep(0.6, 2.2, vW.y));
         col = mix(col, rock, smoothstep(0.16, 0.3, slope + (n2.r - 0.5) * 0.14));
+        // Himalayan ground: ochre scree and brown rock instead of meadow
+        vec3 scree = mix(vec3(0.34,0.22,0.11), vec3(0.52,0.38,0.21), smoothstep(0.3,0.7,n1.r)) * (0.55 + 0.9 * texture2D(uNoise, vW.xz * 0.19).g);
+        vec3 crag = mix(vec3(0.16,0.11,0.08), vec3(0.36,0.27,0.19), band) * (0.7 + 0.6 * n2.g);
+        col = mix(col, mix(scree, crag, smoothstep(0.2, 0.42, slope + (n2.r - 0.5) * 0.2)), uDry);
         float snowAmt = max(smoothstep(${T.SNOWLINE - 12}.0, ${T.SNOWLINE + 22}.0, vW.y + (n1.r - 0.5) * 60.0), uSnow) * (1.0 - smoothstep(0.26, 0.5, slope));
+        snowAmt *= 1.0 - uDry * smoothstep(0.35, 0.62, n2.r) * 0.85 * (1.0 - uSnow);   // wind-scoured patches
         col = mix(col, vec3(0.78,0.82,0.9), snowAmt);
         col *= 1.0 - uWet * 0.38 * (1.0 - snowAmt);
         float shade = texture2D(uNoise, vW.xz * 0.0011 + vec2(uTime * 0.0032, uTime * 0.0011)).r;
@@ -118,6 +124,11 @@ function roadTexture(dirt) {
     g.fillStyle = '#d8d6cc'; g.fillRect(10, 0, 5, 512); g.fillRect(241, 0, 5, 512);
     g.fillStyle = '#e0a93c'; g.fillRect(125, 40, 6, 230);
   }
+  if (!dirt && T.HIMALAYA) {
+    g.fillStyle = '#9a7a52'; g.fillRect(0, 0, 256, 512);
+    for (let i = 0; i < 9000; i++) { const v = r() * 110 | 0, s = 1 + r() ** 3 * 9; g.fillStyle = 'rgba(' + (v + 90) + ',' + (v + 68) + ',' + (v + 42) + ',.75)'; g.beginPath(); g.ellipse(r() * 256, r() * 512, s, s * 0.7, r() * 3, 0, 7); g.fill(); g.fillStyle = 'rgba(40,28,16,.35)'; g.fillRect(r() * 256, r() * 512, s * 0.8, 1.5); }
+    g.fillStyle = 'rgba(70,50,30,.28)'; g.fillRect(50, 0, 48, 512); g.fillRect(158, 0, 48, 512);
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
   return t;
@@ -167,7 +178,7 @@ function waterMaterial() {
 
 function buildings(group, colliders) {
   const wood = lit({ color: 0x7a5236, roughness: 0.85 }), stone = lit({ color: 0x8d877d, roughness: 0.92, flatShading: true });
-  const roof = lit({ color: 0x8f3d2c, roughness: 0.75 }), plaster = lit({ color: 0xe6dcc6, roughness: 0.9 });
+  const roof = lit({ color: T.HIMALAYA ? 0x7a2318 : 0x8f3d2c, roughness: 0.75 }), plaster = lit({ color: 0xe6dcc6, roughness: 0.9 });
   const metal = lit({ color: 0xb8bcc2, roughness: 0.35, metalness: 0.9 }), dark = lit({ color: 0x24262b, roughness: 0.6 });
   const glow = new THREE.MeshStandardMaterial({ color: 0x20140a, emissive: 0xffb45c, emissiveIntensity: 0 });
   const add = (mat, geo, x, y, z, ry = 0, parent = group) => {
@@ -259,6 +270,42 @@ function buildings(group, colliders) {
   const im = new THREE.InstancedMesh(box(0.18, 1, 0.18).translate(0, 0.5, 0), plaster, posts.length), m = new THREE.Matrix4();
   posts.forEach((p, i) => { im.setMatrixAt(i, m.makeTranslation(p.x, T.height(p.x, p.z), p.z)); colliders.push({ ...p, r: 0.25 }); });
   im.castShadow = true; group.add(im);
+  // Prayer flags over the road, and a summit board
+  const flagColors = [0x2456c8, 0xf2f2f2, 0xd0252b, 0x1f9a4a, 0xf2c318];
+  const flagMats = flagColors.map(c => lit({ color: c, roughness: 0.85, side: THREE.DoubleSide }, windPatch(0.02)));
+  const flagString = (a, b) => {
+    const n = Math.floor(a.distanceTo(b) / 0.55), pts = [];
+    for (let i = 0; i <= n; i++) pts.push(a.clone().lerp(b, i / n).setY(a.y + (b.y - a.y) * i / n - Math.sin(Math.PI * i / n) * 0.9));
+    add(dark, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.015, 4), 0, 0, 0);
+    const yaw = Math.atan2(b.x - a.x, b.z - a.z) - Math.PI / 2;
+    pts.forEach((p, i) => { if (i && i < n) add(flagMats[i % 5], new THREE.PlaneGeometry(0.4, 0.34), p.x, p.y - 0.19, p.z, yaw).castShadow = false; });
+  };
+  const near = (x, z) => T.road.reduce((best, p, i) => Math.hypot(p.x - x, p.z - z) < Math.hypot(T.road[best].x - x, T.road[best].z - z) ? i : best, 0);
+  const across = (i, height) => {
+    const p = T.road[i], q = T.road[(i + 1) % T.road.length], a = Math.atan2(q.x - p.x, q.z - p.z);
+    const ends = [-1, 1].map(s => {
+      const x = p.x + Math.cos(a) * s * 7.2, z = p.z - Math.sin(a) * s * 7.2, y = T.height(x, z);
+      add(wood, new THREE.CylinderGeometry(0.09, 0.12, p.y + height - y, 8), x, (p.y + height + y) / 2, z); colliders.push({ x, z, r: 0.2 });
+      return new THREE.Vector3(x, p.y + height, z);
+    });
+    flagString(...ends);
+  };
+  if (T.HIMALAYA) {
+    const top = near(40, -390);
+    for (const [o, h] of [[-9, 5.2], [-4, 6.4], [5, 5.8], [11, 5]]) across((top + o + T.road.length) % T.road.length, h);
+    for (const [x, z] of [[262, -20], [-30, 215]]) across(near(x, z), 5);
+    const i = (top + 2) % T.road.length, p = T.road[i], q = T.road[(i + 1) % T.road.length], a = Math.atan2(q.x - p.x, q.z - p.z);
+    const sx = p.x - Math.cos(a) * 7.5, sz = p.z + Math.sin(a) * 7.5, sy = Math.max(T.height(sx, sz), p.y - 1);
+    const sign = canvasTexture(1024, 512, g => {
+      g.fillStyle = '#f2c114'; g.fillRect(0, 0, 1024, 512); g.strokeStyle = '#141414'; g.lineWidth = 18; g.strokeRect(20, 20, 984, 472);
+      g.fillStyle = '#141414'; g.textAlign = 'center'; g.font = '800 98px sans-serif'; g.fillText('KHARDUNG LA TOP', 512, 180);
+      g.font = '700 92px sans-serif'; g.fillText('5359 m', 512, 305); g.font = '600 42px sans-serif'; g.fillText('ONE OF THE HIGHEST MOTORABLE PASSES', 512, 420);
+    });
+    const board = lit({ map: sign, roughness: 0.6 });
+    add(board, new THREE.PlaneGeometry(5, 2.5), sx, sy + 3.3, sz, a + Math.PI); add(dark, new THREE.PlaneGeometry(5, 2.5), sx, sy + 3.3, sz + 0.001, a);
+    for (const s of [-1.9, 1.9]) add(dark, box(0.16, 3.4, 0.16), sx + Math.cos(a) * s, sy + 1.3, sz - Math.sin(a) * s);
+    colliders.push({ x: sx, z: sz, r: 2 });
+  }
   return { glow, fire, flames };
 }
 
@@ -294,11 +341,12 @@ export function buildScenery(scene) {
   const data = T.layout(), colliders = [];
   const chunks = terrainMesh(group);
 
-  group.add(ribbon(T.road, T.ROAD_HALF, true, 0.02, roadMat(roadTexture(false), false)));
+  group.add(ribbon(T.road, T.ROAD_HALF, true, 0.02, roadMat(roadTexture(false), T.HIMALAYA)));
   const dirtMat = roadMat(roadTexture(true), true);
   for (const t of T.trails) group.add(ribbon(t.filter(p => T.nearRoad(p.x, p.z).d > T.ROAD_HALF + 1.5), T.TRAIL_HALF, false, 0.04, dirtMat));
 
   const water = waterMaterial();
+  if (T.HIMALAYA) water.color.set(0x1a7a80);
   const lake = new THREE.Mesh(new THREE.CircleGeometry(T.LAKE.r + 50, 72).rotateX(-Math.PI / 2), water);
   lake.position.set(T.LAKE.x, T.WATER, T.LAKE.z); lake.receiveShadow = true; group.add(lake);
   group.add(ribbon(T.river.map(p => ({ x: p.x, z: p.z, y: -0.02 })), 9, false, 0, water));
@@ -347,7 +395,10 @@ export function buildScenery(scene) {
     const g = new THREE.ConeGeometry(0.035, 0.55, 3, 1, true).translate(0, 0.27, 0);
     g.rotateZ((i - 3) * 0.13).rotateY(i * 2.2).translate(Math.cos(i * 2.4) * 0.16, 0, Math.sin(i * 2.4) * 0.16); blade.push(g);
   }
-  const grass = new THREE.InstancedMesh(mergeGeometries(blade), lit({ color: 0x6d8a2c, roughness: 1, side: THREE.DoubleSide }, windPatch(0.5)), 14000);
+  const stones = () => mergeGeometries([0, 1, 2, 3, 4].map(i => jitter(new THREE.DodecahedronGeometry(0.05 + (i % 3) * 0.03, 0), 0.05, i + 9).translate(Math.cos(i * 2.4) * 0.38, 0.02, Math.sin(i * 2.4) * 0.38)));
+  const grass = T.HIMALAYA
+    ? new THREE.InstancedMesh(stones(), lit({ color: 0x8d7658, roughness: 0.95, flatShading: true }), 14000)
+    : new THREE.InstancedMesh(mergeGeometries(blade), lit({ color: 0x6d8a2c, roughness: 1, side: THREE.DoubleSide }, windPatch(0.5)), 14000);
   grass.frustumCulled = false; grass.receiveShadow = true; group.add(grass);
   const gAt = new V(1e9, 0, 1e9);
   let density = 1, view = 1;
@@ -360,7 +411,7 @@ export function buildScenery(scene) {
         const r = T.rng((x * 73856093) ^ (z * 19349663)), px = (x + r()) * step, pz = (z + r()) * step;
         if (n >= 14000 || (px - c.x) ** 2 + (pz - c.z) ** 2 > R * R) continue;
         const y = T.height(px, pz);
-        if (y < 1.7 || y > T.SNOWLINE - 10 || T.nearRoad(px, pz).d < 5.6 || T.nearTrail(px, pz).d < 2.8 || T.noise(px * 0.05, pz * 0.05) < 0.35) continue;
+        if (y < 1.7 || y > T.SNOWLINE - (T.HIMALAYA ? -30 : 10) || T.nearRoad(px, pz).d < (T.HIMALAYA ? 1.5 : 5.6) || T.nearTrail(px, pz).d < 2.8 || T.noise(px * 0.05, pz * 0.05) < 0.35) continue;
         dummy.position.set(px, y - 0.03, pz); dummy.rotation.set(0, r() * 6.28, 0); dummy.scale.setScalar(0.6 + r() * 0.9); dummy.updateMatrix();
         grass.setMatrixAt(n++, dummy.matrix);
       }

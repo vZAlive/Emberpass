@@ -5,7 +5,7 @@ export const PRESETS = {
   high: { shadows: 2, texture: 1, view: 1, foliage: 1, volumetric: 2, reflections: 2, aa: 'smaa', ao: 1, post: true, fps: 60, motionBlur: false },
   ultra: { shadows: 3, texture: 1.5, view: 1.5, foliage: 1.4, volumetric: 3, reflections: 3, aa: 'msaa', ao: 2, post: true, fps: 0, motionBlur: false },
 };
-export const DEFAULT_KEYS = { throttle: 'KeyW', brake: 'KeyS', left: 'KeyA', right: 'KeyD', drift: 'Space', frontBrake: 'KeyJ', rearBrake: 'KeyK', clutch: 'ShiftLeft', shiftUp: 'KeyE', shiftDown: 'KeyQ', wheelie: 'KeyX', camera: 'KeyC', horn: 'KeyH', reset: 'KeyR', chat: 'Enter', photo: 'KeyP', hud: 'KeyU', map: 'KeyM' };
+export const DEFAULT_KEYS = { throttle: 'KeyW', brake: 'KeyS', left: 'KeyA', right: 'KeyD', drift: 'Space', frontBrake: 'KeyJ', rearBrake: 'KeyK', clutch: 'ShiftLeft', shiftUp: 'KeyE', shiftDown: 'KeyQ', wheelie: 'KeyX', camera: 'KeyC', horn: 'KeyH', reset: 'KeyR', chat: 'Enter', photo: 'KeyP', hud: 'KeyU', map: 'KeyM', foot: 'KeyG', fullscreen: 'KeyF' };
 export const DEFAULT_TOUCH = { size: 1, opacity: 0.75, sensitivity: 1, range: 60, preset: 'right', pos: {} };
 
 export function detectPreset() {
@@ -25,9 +25,9 @@ export function loadSave() {
   return {
     preset, graphics: { ...PRESETS[preset] || PRESETS.medium, ...s.graphics },
     keys: { ...DEFAULT_KEYS, ...s.keys }, touch: { ...DEFAULT_TOUCH, ...s.touch },
-    controls: s.controls || 'simple', hud: s.hud ?? true, chatVisible: s.chatVisible ?? true, camSens: s.camSens ?? 1, camera: s.camera ?? 0,
+    controls: s.controls || 'simple', hud: s.hud ?? true, chatVisible: s.chatVisible ?? true, camSens: s.camSens ?? 1, view: s.view ?? 0, fpFov: s.fpFov ?? 74, headMotion: s.headMotion ?? 0.7, vibration: s.vibration ?? true, mirrors: s.mirrors ?? true,
     musicVol: s.musicVol ?? 0.45, sfxVol: s.sfxVol ?? 0.8, music: s.music ?? true,
-    look: { name: 'Rider' + Math.floor(100 + Math.random() * 900), bike: 0, paint: 0xc8452c, rim: 0x2a2c31, suit: 0x26303c, decal: true, acc: false, ...s.look },
+    look: { name: 'Rider' + Math.floor(100 + Math.random() * 900), bike: 0, paint: 0xc8452c, rim: 0x2a2c31, suit: 0x26303c, decal: true, acc: true, helmet: 0, helmetColor: 0xe9e9ee, gloves: 0x5a3720, pants: 0x1c1f26, boots: 0x14110f, backpack: false, ...s.look },
     found: s.found || [], stats: { distance: 0, drift: 0, jump: 0, wheelie: 0, photos: 0, best: 0, ...s.stats },
   };
 }

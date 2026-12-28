@@ -4,6 +4,7 @@ import { PRESETS, DEFAULT_KEYS, DEFAULT_TOUCH, persist } from '../game/settings.
 import { TRACKS } from '../game/audio.js';
 import { WEATHER } from '../world/sky.js';
 import { places } from '../world/terrain.js';
+import { MAP, MAPS, switchMap } from '../world/mapid.js';
 
 const panel = document.querySelector('#panel');
 export function h(tag, props = {}, ...kids) {
@@ -35,7 +36,7 @@ export function createPanels(game) {
   const screens = {
     title: () => [h('h1', {}, 'Ember', h('br'), 'pass'), h('p', { class: 'muted' }, 'Ride somewhere beautiful with your friends.'), h('br'),
       h('div', { class: 'stack' }, btn('Play solo', () => game.solo(), 'go'), h('div', { class: 'grid2' }, btn('Create room', () => show('create')), btn('Join room', () => show('join')),
-        btn('Garage', () => show('garage')), btn('Maps', () => show('maps')), btn('Settings', () => show('settings')), btn('Profile', () => show('profile'))))],
+        btn('Garage', () => show('garage')), btn('Maps', () => show('maps')), btn('Settings', () => show('settings')), btn('Profile', () => show('profile'))), btn('⛶ Full screen', () => game.fullscreen()))],
     create: () => {
       let max = 8;
       return [h('h2', {}, 'Create a private room'), field('Your name', nameBox()), field('Riders allowed', select([2, 4, 8, 12, 16].map(n => [n, n]), 8, v => { max = +v; })),
@@ -65,7 +66,7 @@ export function createPanels(game) {
           h('div', { class: 'row' }, [['Sunrise', 6.3], ['Noon', 12], ['Golden', 17.3], ['Sunset', 18], ['Night', 22]].map(([l, t]) => btn(l, () => game.setEnv({ time: t })))),
           field('Change on its own', check(env.auto, v => game.setEnv({ auto: v })))) : h('p', { class: 'muted' }, 'The host controls time and weather.'),
         h('br'), h('div', { class: 'grid2' }, btn('Ride', hide, 'go'), btn('Music', () => show('music')), btn('Garage', () => show('garage')), btn('Map', () => show('maps')), btn('Settings', () => show('settings')), btn('Profile', () => show('profile')),
-          btn(net.online ? 'Leave room' : 'Main menu', () => game.leave()))];
+          btn('⛶ Full screen', () => game.fullscreen()), btn(net.online ? 'Leave room' : 'Main menu', () => game.leave()))];
     },
     garage: () => {
       const L = save.look, apply = () => { game.setLook(); show('garage'); };
@@ -76,11 +77,22 @@ export function createPanels(game) {
         h('h2', { style: 'margin-top:14px' }, s.name), h('p', { class: 'muted' }, s.perk),
         stat('Top speed', s.top / 72), stat('Power to weight', s.power / s.mass / 0.31), stat('Handling', s.turn / 1.3), stat('Braking', s.brake / 1.15), stat('Road grip', s.grip / 1.15), stat('Off-road', s.offroad), stat('Suspension travel', s.travel / 0.28), stat('Weight', s.mass / 410), stat('Fuel tank', s.fuel / 28),
         h('p', { class: 'muted' }, 'Paint'), swatches('paint', PAINTS), h('p', { class: 'muted' }, 'Rims'), swatches('rim', [0x2a2c31, 0xc9ccd2, 0xb8862f, 0xb5352a]),
-        h('p', { class: 'muted' }, 'Riding suit'), swatches('suit', [0x26303c, 0x4a2f27, 0x2f4a38, 0x6d6f76]),
+        h('h2', { style: 'margin-top:14px' }, 'Rider'),
+        h('div', { class: 'row' }, ['Full face', 'Adventure', 'Open'].map((n, i) => btn(n, () => { L.helmet = i; apply(); }, L.helmet === i ? 'on' : ''))),
+        h('p', { class: 'muted' }, 'Helmet'), swatches('helmetColor', [0xe9e9ee, 0x17181c, 0xc8301f, 0xc9e02a, 0x1f63c4, 0xf07b16]),
+        h('p', { class: 'muted' }, 'Jacket'), swatches('suit', [0x26303c, 0x1d4fb8, 0xa8231d, 0x2f4a38, 0x9a7b4f, 0x141519]),
+        h('p', { class: 'muted' }, 'Pants'), swatches('pants', [0x1c1f26, 0x3a3f4a, 0x4a3b2a, 0x27364f]),
+        h('p', { class: 'muted' }, 'Gloves'), swatches('gloves', [0x17181b, 0x5a3720, 0xb32a1e, 0xd8d8d8]),
+        h('p', { class: 'muted' }, 'Boots'), swatches('boots', [0x14110f, 0x4a2c1a, 0x6b6f75]),
+        field('Backpack', check(L.backpack, v => { L.backpack = v; apply(); })),
         field('Racing stripes', check(L.decal, v => { L.decal = v; apply(); })), field('Luggage', check(L.acc, v => { L.acc = v; apply(); })),
         h('p', { class: 'muted' }, 'Drag the scene to look around your bike.')];
     },
-    maps: () => [h('h2', {}, 'Alpine Escape'), h('p', { class: 'muted' }, 'One map in this release. Tap a place to set a shared waypoint.'), h('br'),
+    maps: () => [h('h2', {}, 'Maps'), h('div', { class: 'grid2' }, Object.entries(MAPS).map(([id, name]) => btn(name, () => {
+        if (id === MAP) return;
+        if (net.online) return game.toast('Leave the room to change map. A room keeps the map it was created on.');
+        done(); switchMap(id);
+      }, id === MAP ? 'on' : ''))), h('p', { class: 'muted' }, `Places on ${MAPS[MAP]}. Tap one to set a shared waypoint.`), h('br'),
       h('div', { class: 'stack' }, places.map(p => btn(`${save.found.includes(p.id) ? '✓' : '○'}  ${save.found.includes(p.id) ? p.name : 'Undiscovered place'}`, () => { game.setMark(p.x, p.z); hide(); })), btn('Clear waypoint', () => { game.setMark(); hide(); }))],
     profile: () => {
       const s = save.stats;
@@ -116,6 +128,10 @@ export function createPanels(game) {
         h('h2', { style: 'margin-top:14px' }, 'Controls'),
         field('Control mode', select([['simple', 'Simple'], ['advanced', 'Advanced (manual gears, two brakes)']], save.controls, v => { save.controls = v; layoutT(); })),
         field('Camera sensitivity', range(0.3, 2.5, 0.1, save.camSens, v => { save.camSens = v; done(); })),
+        field('First-person field of view', range(60, 100, 1, save.fpFov, v => { save.fpFov = v; done(); })),
+        field('Head movement', range(0, 1.5, 0.1, save.headMotion, v => { save.headMotion = v; done(); })),
+        field('Speed vibration', check(save.vibration, v => { save.vibration = v; done(); })),
+        field('Live mirrors (High and Ultra)', check(save.mirrors, v => { save.mirrors = v; done(); })),
         field('Effects volume', range(0, 1, 0.01, save.sfxVol, v => { save.sfxVol = v; audio.setVolumes(save.musicVol, v); done(); })),
         field('Show HUD', check(save.hud, v => { save.hud = v; done(); game.applyHud(); })), field('Show chat', check(save.chatVisible, v => { save.chatVisible = v; done(); game.applyHud(); })),
         h('h2', { style: 'margin-top:14px' }, 'Touch controls'),
