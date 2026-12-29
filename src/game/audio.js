@@ -77,7 +77,7 @@ export function createAudio() {
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       own = engine(sfx);
-      for (const [key, type, f, q] of [['wind', 'bandpass', 500, 0.6], ['rain', 'highpass', 2200, 0.3], ['skid', 'bandpass', 950, 6], ['rough', 'lowpass', 420, 1], ['water', 'bandpass', 800, 0.5], ['leaves', 'bandpass', 2600, 0.5]]) {
+      for (const [key, type, f, q] of [['wind', 'bandpass', 500, 0.6], ['rain', 'highpass', 2200, 0.3], ['skid', 'bandpass', 950, 6], ['rough', 'lowpass', 420, 1], ['water', 'bandpass', 800, 0.5], ['leaves', 'bandpass', 2600, 0.5], ['fire', 'lowpass', 320, 0.7]]) {
         const g = gain(0, sfx), fl = filter(type, f, q, g); noise(fl); loops[key] = { g, fl };
       }
       timer = setInterval(() => {
@@ -129,6 +129,8 @@ export function createAudio() {
       set(loops.water.g.gain, d.nearWater * 0.16);
       set(loops.leaves.g.gain, d.forest * (0.008 + d.windy * 0.022));
       const t = ctx.currentTime;
+      set(loops.fire.g.gain, d.fire * 0.22);
+      if (d.fire > 0.03 && Math.random() < d.dt * 14) burst(t + Math.random() * 0.05, 0.015 + Math.random() * 0.035, d.fire * (0.03 + Math.random() * 0.12), 'bandpass', 900 + Math.random() * 2600, sfx);
       if (d.day > 0.5 && d.rain < 0.2 && Math.random() < d.dt * (0.5 + d.dawn * 2)) { const f = 2200 + Math.random() * 2400; for (let i = 0; i < 3; i++) tone(f, t + i * 0.13, 0.1, 0.02 + d.dawn * 0.015, 'sine', sfx, 0.01, f * (Math.random() < 0.5 ? 1.3 : 0.75)); }
       if (d.day < 0.35 && d.rain < 0.2 && Math.random() < d.dt * 2.5) for (let i = 0; i < 4; i++) tone(4300, t + i * 0.055, 0.04, 0.008, 'sine', sfx, 0.005);
       if (d.day < 0.15 && d.forest > 0.3 && Math.random() < d.dt * 0.06) { tone(390, t, 0.5, 0.05, 'sine', sfx, 0.1, 340); tone(360, t + 0.7, 0.9, 0.05, 'sine', sfx, 0.1, 300); }

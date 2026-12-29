@@ -78,20 +78,31 @@ export function createRider(look) {
   const neck = mesh(limbGeo([0.055, 0.05, 0.05]), 'armour', upper);
 
   const head = new THREE.Group(); upper.add(head);
-  const open = look.helmet === 2;
-  mesh(new THREE.SphereGeometry(0.142, 32, 22, 0, Math.PI * 2, 0, open ? Math.PI * 0.62 : Math.PI * 0.82).scale(1, 1.02, 1.1), 'helmet', head);
-  mesh(at(new THREE.TorusGeometry(0.09, 0.016, 8, 28), 0, -0.108, 0, Math.PI / 2), 'armour', head);
-  if (open) {
-    mesh(at(ball(0.11).scale(1, 1.1, 0.9), 0, -0.02, 0.045), 'skin', head);
-    mesh(at(box(0.19, 0.05, 0.04, 0.02), 0, 0.005, 0.14), 'visor', head);                       // goggles
-  } else {
-    mesh(new THREE.SphereGeometry(0.1455, 32, 12, Math.PI / 2 - 1.05, 2.1, 1.13, 0.6).scale(1, 1.02, 1.11), 'visor', head);
-    mesh(at(new THREE.TorusGeometry(0.11, 0.035, 10, 24, Math.PI * 0.85).rotateZ(Math.PI * 1.075), 0, -0.035, 0.055, Math.PI / 2 - 0.15).scale(1, 0.75, 1.05), 'helmet', head);
-    for (let i = -1; i <= 1; i++) mesh(at(box(0.022, 0.008, 0.01), i * 0.032, -0.075, 0.16), 'armour', head);
+  if (look.bare) bareHead(head); else helmetOn(head);
+  function bareHead(head) {   // for people who are not riding: face, ears, hair and a warm cap
+    mesh(at(ball(0.108, 24, 18).scale(0.95, 1.14, 1), 0, -0.012, 0.012), 'skin', head);
+    mesh(at(ball(0.024, 10, 8).scale(1, 0.85, 0.9), 0, -0.022, 0.115), 'skin', head);
+    for (const x of [-0.038, 0.038]) mesh(at(ball(0.011, 8, 6), x, 0.012, 0.11), 'armour', head);
+    for (const x of [-0.106, 0.106]) mesh(at(ball(0.026, 8, 6).scale(0.5, 1, 0.8), x, -0.01, 0), 'skin', head);
+    mesh(at(box(0.062, 0.012, 0.012, 0.005), 0, -0.062, 0.104), 'armour', head);
+    mesh(at(new THREE.SphereGeometry(0.117, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), 0, 0.028, -0.004), 'helmet', head);
   }
-  if (look.helmet === 1) mesh(at(box(0.21, 0.016, 0.13, 0.006), 0, 0.085, 0.165, -0.22), 'helmet', head); // adventure peak
-  for (const x of [-0.138, 0.138]) mesh(at(cylX(0.028, 0.02), x, -0.012, 0.012), 'armour', head);
-  mesh(at(box(0.026, 0.012, 0.19), 0, 0.145, -0.01), 'reflect', head);
+  function helmetOn(head) {
+    const open = look.helmet === 2;
+    mesh(new THREE.SphereGeometry(0.142, 32, 22, 0, Math.PI * 2, 0, open ? Math.PI * 0.62 : Math.PI * 0.82).scale(1, 1.02, 1.1), 'helmet', head);
+    mesh(at(new THREE.TorusGeometry(0.09, 0.016, 8, 28), 0, -0.108, 0, Math.PI / 2), 'armour', head);
+    if (open) {
+      mesh(at(ball(0.11).scale(1, 1.1, 0.9), 0, -0.02, 0.045), 'skin', head);
+      mesh(at(box(0.19, 0.05, 0.04, 0.02), 0, 0.005, 0.14), 'visor', head);                       // goggles
+    } else {
+      mesh(new THREE.SphereGeometry(0.1455, 32, 12, Math.PI / 2 - 1.05, 2.1, 1.13, 0.6).scale(1, 1.02, 1.11), 'visor', head);
+      mesh(at(new THREE.TorusGeometry(0.11, 0.035, 10, 24, Math.PI * 0.85).rotateZ(Math.PI * 1.075), 0, -0.035, 0.055, Math.PI / 2 - 0.15).scale(1, 0.75, 1.05), 'helmet', head);
+      for (let i = -1; i <= 1; i++) mesh(at(box(0.022, 0.008, 0.01), i * 0.032, -0.075, 0.16), 'armour', head);
+    }
+    if (look.helmet === 1) mesh(at(box(0.21, 0.016, 0.13, 0.006), 0, 0.085, 0.165, -0.22), 'helmet', head); // adventure peak
+    for (const x of [-0.138, 0.138]) mesh(at(cylX(0.028, 0.02), x, -0.012, 0.012), 'armour', head);
+    mesh(at(box(0.026, 0.012, 0.19), 0, 0.145, -0.01), 'reflect', head);
+  }
 
   const bone = (m, a, b) => { const d = b.clone().sub(a); m.position.copy(a); m.scale.y = d.length(); m.quaternion.setFromUnitVectors(UP, d.normalize()); };
 
@@ -118,8 +129,18 @@ export function createRider(look) {
       l.boot.position.copy(foot); l.boot.rotation.set(p.footPitch?.[i] || 0, s * 0.08, 0);
     }
   }
+  // A cup or a bite held in the right hand.
+  let held = null, holding = 0;
+  function hold(item) {
+    if (item === holding) return;
+    holding = item; if (held) { held.geometry.dispose(); held.removeFromParent(); held = null; }
+    if (!item) return;
+    const geo = item === 1 ? new THREE.CylinderGeometry(0.042, 0.033, 0.095, 14) : box(0.1, 0.05, 0.08, 0.02);
+    held = new THREE.Mesh(geo, mats[item === 1 ? 'reflect' : 'glove']); held.position.set(0.02, 0.03, 0.01); held.castShadow = true;
+    arms[0].hand.add(held);
+  }
   return {
-    root, upper, pose,
+    root, upper, pose, hold,
     dispose() {
       const seen = new Set();
       root.traverse(o => o.geometry && seen.add(o.geometry)); seen.forEach(g => g.dispose());

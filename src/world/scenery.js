@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from './terrain.js';
 import { lit, U, windPatch } from './materials.js';
 import { canvasTexture } from '../bike/parts.js';
+import { createRestStops } from './reststops.js';
 
 const V = THREE.Vector3;
 
@@ -229,20 +230,6 @@ function buildings(group, colliders) {
     if (T.nearRoad(x, z).d < 7) continue;
     add(wood, new THREE.CylinderGeometry(0.1, 0.12, 2.2, 6), x, y + 1.1, z); add(wood, box(1.7, 0.55, 0.12), x, y + 2, z, 0.7);
   }
-  // Camp: tents and fire
-  const cx = -106, cz = 174, cy = T.height(cx, cz);
-  [[-6, 2, 0xc75b39], [5, 5, 0x3f7a78], [3, -6, 0xd2a23c]].forEach(([dx, dz, c], i) => {
-    const t = add(lit({ color: c, roughness: 0.8, side: THREE.DoubleSide }), new THREE.ConeGeometry(2.3, 2.2, 4, 1, true), cx + dx, T.height(cx + dx, cz + dz) + 1.1, cz + dz, i);
-    t.scale.z = 1.3; colliders.push({ x: cx + dx, z: cz + dz, r: 1.7 });
-  });
-  for (let i = 0; i < 9; i++) add(stone, new THREE.DodecahedronGeometry(0.28), cx + Math.cos(i * 0.7) * 1.1, cy + 0.15, cz + Math.sin(i * 0.7) * 1.1);
-  for (let i = 0; i < 3; i++) add(wood, new THREE.CylinderGeometry(0.13, 0.13, 1.5, 6).rotateZ(Math.PI / 2.6), cx, cy + 0.35, cz, i * 2.1);
-  const fire = new THREE.PointLight(0xff8a30, 30, 30, 2); fire.position.set(cx, cy + 1.2, cz); group.add(fire);
-  const flames = new THREE.Group(); group.add(flames);
-  const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.4, 0.25), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
-  for (let i = 0; i < 5; i++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1, 6), flameMat); f.position.set(cx + Math.cos(i * 1.3) * 0.3, cy + 0.7, cz + Math.sin(i * 1.3) * 0.3); flames.add(f); }
-  colliders.push({ x: cx, z: cz, r: 1.3 });
-
   // Bridge rails and piers, wherever the deck is well above the ground
   T.road.forEach((p, i) => {
     const q = T.road[(i + 1) % T.road.length];
@@ -306,7 +293,7 @@ function buildings(group, colliders) {
     for (const s of [-1.9, 1.9]) add(dark, box(0.16, 3.4, 0.16), sx + Math.cos(a) * s, sy + 1.3, sz - Math.sin(a) * s);
     colliders.push({ x: sx, z: sz, r: 2 });
   }
-  return { glow, fire, flames };
+  return { glow };
 }
 
 function waterfall(group) {
@@ -420,6 +407,7 @@ export function buildScenery(scene) {
 
   const lamps = buildings(group, colliders);
   const fallUniforms = waterfall(group);
+  const rest = createRestStops(group, colliders);
   colliders.push({ x: T.FALLS.x - 8, z: T.FALLS.z - 6, r: 12 });
 
   // Spatial hash for collision queries
@@ -430,7 +418,7 @@ export function buildScenery(scene) {
     hash.get(k).push(c);
   }
   return {
-    fallUniforms,
+    fallUniforms, rest,
     collidersNear(x, z) {
       const out = [], gx = Math.floor(x / 16), gz = Math.floor(z / 16);
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) out.push(...(hash.get((gx + i) * 4096 + gz + j) || []));
@@ -446,8 +434,7 @@ export function buildScenery(scene) {
         tile.far.visible = !near;
       }
       lamps.glow.emissiveIntensity = night * 2.4;
-      lamps.fire.intensity = 14 + night * 30 + Math.sin(t * 11) * 4 + Math.sin(t * 23) * 3;
-      lamps.flames.children.forEach((f, i) => { f.scale.y = 0.8 + 0.35 * Math.sin(t * 9 + i * 2); f.rotation.y = t * 2 + i; });
+      rest.update(cam, t, night);
     },
   };
 }

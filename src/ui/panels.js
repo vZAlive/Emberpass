@@ -1,6 +1,6 @@
 // Menu screens. Each is a small render function; all text from players is set with textContent.
 import { BIKES } from '../bike/specs.js';
-import { PRESETS, DEFAULT_KEYS, DEFAULT_TOUCH, persist } from '../game/settings.js';
+import { PRESETS, DEFAULT_KEYS, DEFAULT_PAD, persist, DRIVE_KEYS, WALK_KEYS } from '../game/settings.js';
 import { TRACKS } from '../game/audio.js';
 import { WEATHER } from '../world/sky.js';
 import { places } from '../world/terrain.js';
@@ -25,8 +25,8 @@ export function createPanels(game) {
   let current = null;
   const show = (name, arg) => {
     current = name; panel.hidden = false; panel.className = name === 'title' ? 'title' : '';
-    const back = name !== 'title' ? btn('← Back', () => show(game.started ? 'pause' : 'title')) : null;
-    panel.replaceChildren(...[screens[name](arg)].flat(), name === 'title' || name === 'pause' ? '' : back);
+    const back = name === 'shop' ? btn('← Done', hide) : name !== 'title' ? btn('← Back', () => show(name === 'controls' ? 'settings' : game.started ? 'pause' : 'title')) : null;
+    panel.replaceChildren(...[screens[name](arg)].flat(Infinity), name === 'title' || name === 'pause' ? '' : back);
     game.onPanel(name);
   };
   const hide = () => { current = null; panel.hidden = true; input.setEditing(false); persist(save); game.onPanel(null); };
@@ -111,11 +111,53 @@ export function createPanels(game) {
         me.list.length ? h('div', { class: 'stack' }, me.list.map((f, i) => h('div', { class: 'row' }, h('span', { class: 'grow' }, f.name), btn(i === me.index && !me.el.paused ? '⏸' : '▶', () => { game.playFile(i); show('music'); }), btn('✕', () => { game.removeFile(i); show('music'); }))),
           h('input', { id: 'progress', type: 'range', min: 0, max: 1, step: 0.001, value: 0, oninput: e => { if (me.el.duration) me.el.currentTime = +e.target.value * me.el.duration; } })) : null];
     },
+    controls: () => {
+      const label = { throttle: 'Accelerate / walk forward', brake: 'Brake / walk back', left: 'Left', right: 'Right', drift: 'Drift', frontBrake: 'Front brake', rearBrake: 'Rear brake', clutch: 'Clutch', shiftUp: 'Gear up', shiftDown: 'Gear down', wheelie: 'Wheelie', camera: 'Camera view', horn: 'Horn', reset: 'Back to road', chat: 'Chat', photo: 'Photo mode', hud: 'Hide HUD', map: 'Map', foot: 'Get off / on', fullscreen: 'Full screen', run: 'Run', jump: 'Jump', use: 'Interact' };
+      const pretty = c => c.replace(/^Key|^Digit/, '').replace('Left', ' (left)').replace('Right', ' (right)').replace('Arrow', 'Arrow ');
+      // A key already used in the same situation is handed to the action that loses it.
+      const bind = (name, code) => {
+        const clash = Object.keys(save.keys).find(k => k !== name && save.keys[k] === code && !(DRIVE_KEYS.includes(k) && WALK_KEYS.includes(name)) && !(WALK_KEYS.includes(k) && DRIVE_KEYS.includes(name)));
+        if (clash) { save.keys[clash] = save.keys[name]; game.toast(`${label[clash]} moved to ${pretty(save.keys[clash])}.`); }
+        save.keys[name] = code; done();
+      };
+      const padNames = { throttle: 'Accelerate', brake: 'Brake', drift: 'Drift', wheelie: 'Wheelie', shiftUp: 'Gear up', shiftDown: 'Gear down', horn: 'Horn', camera: 'Camera', reset: 'Back to road', menu: 'Menu', foot: 'Get off / on', jump: 'Jump', use: 'Interact', run: 'Run' };
+      return [h('h2', {}, 'Customize controls'),
+        h('p', { class: 'muted' }, 'Touch'),
+        btn('Edit on-screen layout', () => game.customizeControls('controls'), 'go'),
+        field('Control mode', select([['simple', 'Simple'], ['advanced', 'Manual gears, two brakes']], save.controls, v => { save.controls = v; save.touch.preset = v === 'advanced' ? 'advanced' : 'default'; done(); input.layout(); })),
+        h('p', { class: 'muted', style: 'margin-top:14px' }, 'Camera and mouse'),
+        field('Mouse / drag sensitivity', range(0.3, 2.5, 0.1, save.camSens, v => { save.camSens = v; done(); })),
+        field('Invert vertical look', check(save.invertY, v => { save.invertY = v; done(); })),
+        field('Camera distance (or scroll)', range(0.6, 1.8, 0.05, save.camDist, v => { save.camDist = v; done(); })),
+        h('p', { class: 'muted', style: 'margin-top:14px' }, 'Keyboard. Tap an action, then press the new key. Arrow keys always steer and accelerate.'),
+        h('div', { class: 'stack' }, Object.entries(save.keys).map(([k, code]) => h('button', { type: 'button', class: 'keyrow', 'data-k': k, onclick: e => { e.currentTarget.lastChild.textContent = 'press a key (Esc cancels)'; input.captureKey(c => { if (c !== 'Escape') bind(k, c); show('controls'); }); } }, h('span', {}, label[k] || k), h('b', {}, pretty(code))))),
+        h('p', { class: 'muted', style: 'margin-top:14px' }, 'Game controller. Left stick steers or walks, right stick looks. Tap an action, then press a controller button.'),
+        h('div', { class: 'stack' }, Object.entries(padNames).map(([k, n]) => h('button', { type: 'button', class: 'keyrow', onclick: e => { e.currentTarget.lastChild.textContent = 'press a button'; input.capturePad(i => { save.pad[k] = i; done(); show('controls'); }); } }, h('span', {}, n), h('b', {}, `Button ${save.pad[k]}`)))),
+        field('Stick dead zone', range(0.02, 0.35, 0.01, save.pad.deadzone, v => { save.pad.deadzone = v; done(); })),
+        h('br'), btn('Restore default keys and controller', () => { Object.assign(save.keys, DEFAULT_KEYS); Object.assign(save.pad, DEFAULT_PAD); save.camSens = 1; save.camDist = 1; save.invertY = false; done(); show('controls'); })];
+    },
+    shop: spot => {
+      const L = save.look, wear = (key, value, name) => { L[key] = value; game.setLook(); game.toast(`${name} is yours.`); show('shop', spot); };
+      const rack = (title, key, items) => [h('p', { class: 'muted' }, title), h('div', { class: 'grid2' }, items.map(([v, name, dot]) => h('button', { type: 'button', class: L[key] === v ? 'on' : '', onclick: () => wear(key, v, name) }, dot !== undefined ? h('i', { class: 'dot', style: `background:#${dot.toString(16).padStart(6, '0')}` }) : null, name)))];
+      const colours = list => list.map(([v, name]) => [v, name, v]);
+      const body = spot.menu === 'food' ? [h('div', { class: 'stack' }, [['☕ Masala chai', 1], ['🍜 Noodle soup', 2], ['🧃 Apricot juice', 1], ['🥟 Momos', 2]].map(([n, item]) => btn(n, () => { game.give(item); hide(); })))]
+        : spot.menu === 'gear' ? [h('p', { class: 'muted' }, 'Helmets'), h('div', { class: 'grid2' }, ['Full face', 'Adventure', 'Open'].map((n, i) => btn(n, () => wear('helmet', i, `${n} helmet`), L.helmet === i ? 'on' : ''))),
+          rack('Helmet paint', 'helmetColor', colours([[0xd4a017, 'Marigold'], [0x6b3fa0, 'Plum'], [0x1f9a8a, 'Glacier'], [0xf2f2f2, 'Snow']])),
+          rack('Jackets', 'suit', colours([[0x8a4b1f, 'Saddle tan'], [0xd9772b, 'Rally orange'], [0x3e5c76, 'Storm blue'], [0x5b6b3a, 'Trail olive']])),
+          rack('Gloves', 'gloves', colours([[0x8a5a2b, 'Deerskin'], [0x1c4f8f, 'Blue mesh']])), rack('Boots', 'boots', colours([[0x6a3f20, 'Trail boots'], [0x2b2f36, 'Road boots']])),
+          rack('Bags', 'backpack', [[true, 'Day pack'], [false, 'No pack']]),
+          h('br'), h('div', { class: 'grid2' }, btn('🥜 Trail snack', () => { game.give(2); hide(); }), btn('💧 Water', () => { game.give(1); hide(); }))]
+        : [h('p', { class: 'muted' }, `Bike condition ${Math.round(save.condition * 100)}% · fuel ${Math.round(game.fuel * 100)}%`),
+          h('div', { class: 'stack' }, btn('🔧 Repair the bike', () => { game.repair(); show('shop', spot); }, save.condition < 1 ? 'go' : ''), btn('⛽ Fill from a jerrycan', () => { game.refuel(); show('shop', spot); })),
+          rack('Luggage', 'acc', [[true, 'Fit luggage'], [false, 'Remove luggage']]),
+          rack('Rims', 'rim', colours([[0x2a2c31, 'Black'], [0xc9ccd2, 'Silver'], [0xb8862f, 'Gold'], [0x1f63c4, 'Blue']])),
+          rack('Respray', 'paint', colours([[0xc8452c, 'Ember red'], [0x1f7a8c, 'Teal'], [0xc9e02a, 'Lime'], [0xece7dc, 'Ivory']]))];
+      return [h('h2', {}, spot.site.name), ...body];
+    },
     settings: () => {
-      const g = save.graphics, T = save.touch;
+      const g = save.graphics;
       const apply = () => { done(); game.applyGraphics(); };
       const tune = (key, label, opts) => field(label, select(opts, g[key], v => { g[key] = opts.find(o => String(o[0]) === v)[0]; apply(); }));
-      const layoutT = () => { done(); input.layout(); };
       const levels = vals => ['Off', 'Low', 'High', 'Ultra'].map((l, i) => [vals?.[i] ?? i, l]);
       return [h('h2', {}, 'Settings'),
         field('Graphics preset', select([['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], save.preset, v => { save.preset = v; Object.assign(g, PRESETS[v]); apply(); show('settings'); })),
@@ -126,22 +168,13 @@ export function createPanels(game) {
         tune('fps', 'Frame rate limit', [[30, '30'], [60, '60'], [0, 'Unlimited']]),
         h('p', { class: 'muted' }, `Now drawing ${game.fps.toFixed(0)} frames a second.`),
         h('h2', { style: 'margin-top:14px' }, 'Controls'),
-        field('Control mode', select([['simple', 'Simple'], ['advanced', 'Advanced (manual gears, two brakes)']], save.controls, v => { save.controls = v; layoutT(); })),
-        field('Camera sensitivity', range(0.3, 2.5, 0.1, save.camSens, v => { save.camSens = v; done(); })),
+        btn('Customize controls', () => show('controls'), 'go'),
         field('First-person field of view', range(60, 100, 1, save.fpFov, v => { save.fpFov = v; done(); })),
         field('Head movement', range(0, 1.5, 0.1, save.headMotion, v => { save.headMotion = v; done(); })),
         field('Speed vibration', check(save.vibration, v => { save.vibration = v; done(); })),
         field('Live mirrors (High and Ultra)', check(save.mirrors, v => { save.mirrors = v; done(); })),
         field('Effects volume', range(0, 1, 0.01, save.sfxVol, v => { save.sfxVol = v; audio.setVolumes(save.musicVol, v); done(); })),
-        field('Show HUD', check(save.hud, v => { save.hud = v; done(); game.applyHud(); })), field('Show chat', check(save.chatVisible, v => { save.chatVisible = v; done(); game.applyHud(); })),
-        h('h2', { style: 'margin-top:14px' }, 'Touch controls'),
-        field('Button size', range(0.7, 1.4, 0.05, T.size, v => { T.size = v; layoutT(); })), field('Opacity', range(0.25, 1, 0.05, T.opacity, v => { T.opacity = v; layoutT(); })),
-        field('Steering sensitivity', range(0.5, 2, 0.1, T.sensitivity, v => { T.sensitivity = v; done(); })), field('Joystick range', range(35, 110, 5, T.range, v => { T.range = v; done(); })),
-        field('Layout', select([['right', 'Buttons on the right'], ['left', 'Buttons on the left']], T.preset, v => { T.preset = v; T.pos = {}; layoutT(); })),
-        h('div', { class: 'row' }, btn('Drag to arrange', () => { input.setEditing(true); document.querySelector('#touch').hidden = false; game.toast('Drag the buttons, then press Back.'); }),
-          btn('Reset controls', () => { Object.assign(T, structuredClone(DEFAULT_TOUCH)); Object.assign(save.keys, DEFAULT_KEYS); save.controls = 'simple'; layoutT(); show('settings'); })),
-        h('h2', { style: 'margin-top:14px' }, 'Keys'), h('p', { class: 'muted' }, 'Arrow keys always steer, accelerate and brake.'),
-        h('div', { class: 'grid2' }, Object.entries(save.keys).map(([k, code]) => h('button', { type: 'button', onclick: e => { e.target.textContent = `${k}: press a key`; input.captureKey(c => { if (c !== 'Escape') save.keys[k] = c; done(); show('settings'); }); } }, `${k}: ${code.replace('Key', '')}`)))];
+        field('Show HUD', check(save.hud, v => { save.hud = v; done(); game.applyHud(); })), field('Show chat', check(save.chatVisible, v => { save.chatVisible = v; done(); game.applyHud(); }))];
     },
   };
   return { show, hide, get current() { return current; }, refresh() { if (current === 'pause' && !panel.contains(document.activeElement)) show('pause'); } };

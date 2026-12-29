@@ -56,11 +56,11 @@ try {
   b.send({ t: 'emote', e: 'wave' });
   check('emote relayed', (await a.next('emote')).e === 'wave');
 
-  a.send({ t: 's', s: [10, 5, 10, 0, 0, 0, 0, 0, 16, 12, 11, 1] });
-  const walk = await b.next('snap', m => m.p[0].length === 13);
+  a.send({ t: 's', s: [10, 5, 10, 0, 0, 0, 0, 0, 16, 12, 11, 1, 0, 5] });
+  const walk = await b.next('snap', m => m.p[0].length === 15);
   check('walking rider synced', walk.p[0][10] === 12 && walk.p[0][11] === 11);
-  a.send({ t: 's', s: [10, 5, 10, 0, 0, 0, 0, 0, 16, 700, 700, 1] });
-  check('walker kept near the bike', (await b.next('snap', m => m.p[0].length === 13)).p[0][10] === 90);
+  a.send({ t: 's', s: [10, 5, 10, 0, 0, 0, 0, 0, 16, 700, 700, 1, 0, 0] });
+  check('walker kept near the bike', (await b.next('snap', m => m.p[0].length === 15)).p[0][10] === 230);
   const h = await client();
   h.send({ t: 'create', map: 'himalaya' });
   check('room remembers its map', (await h.next('joined')).room.map === 'himalaya');

@@ -13,7 +13,7 @@ const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const WEATHERS = ['clear', 'cloudy', 'lightrain', 'heavyrain', 'storm', 'fog', 'snow', 'windy'];
 const MAPS = ['alpine', 'himalaya'];
-const EMOTES = ['wave', 'thumbs', 'laugh', 'sit', 'rev', 'flash', 'horn'];
+const EMOTES = ['wave', 'thumbs', 'laugh', 'sit', 'rev', 'flash', 'horn', 'warm'];
 const DAY_SECONDS = 1200; // one full day in auto mode
 
 const rooms = new Map();
@@ -134,11 +134,11 @@ const handlers = {
     enter(ws, room, makePlayer(room, m), false);
   },
   s(ws, m, room, p) {
-    if (!Array.isArray(m.s) || (m.s.length !== 9 && m.s.length !== 12) || !m.s.every(Number.isFinite)) return;
+    if (!Array.isArray(m.s) || (m.s.length !== 9 && m.s.length !== 14) || !m.s.every(Number.isFinite)) return;
     const [x, y, z, yaw, lean, pitch, steer, speed, flags] = m.s;
     const s = [num(x, -800, 800), num(y, -50, 400), num(z, -800, 800), num(yaw, -1e4, 1e4), num(lean, -1.4, 1.4), num(pitch, -1.6, 1.6), num(steer, -1, 1), num(speed, -30, 100), flags | 0];
-    // On foot (flag 16): walker x, z, heading. It may not stray far from the parked bike.
-    if ((s[8] & 16) && m.s.length === 12) s.push(num(m.s[9], s[0] - 80, s[0] + 80, s[0]), num(m.s[10], s[2] - 80, s[2] + 80, s[2]), num(m.s[11], -1e4, 1e4));
+    // On foot (flag 16): walker x, z, heading, jump height and activity. It may not stray far from the parked bike.
+    if ((s[8] & 16) && m.s.length === 14) s.push(num(m.s[9], s[0] - 220, s[0] + 220, s[0]), num(m.s[10], s[2] - 220, s[2] + 220, s[2]), num(m.s[11], -1e4, 1e4), num(m.s[12], 0, 3), num(m.s[13], 0, 15) | 0);
     const now = Date.now();
     // Reject impossible jumps. A reset (flag 8) is allowed at most every 3 s.
     if (p.state && p.at) {

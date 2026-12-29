@@ -37,7 +37,7 @@ export function createNet(on) {
       const a = buf[0], b = buf[1] || a;
       const u = b.at === a.at ? 1 : Math.max(0, Math.min(1.25, (t - a.at) / (b.at - a.at))); // small extrapolation covers late packets
       const v = b.s.map((x, i) => (a.s[i] ?? x) + (x - (a.s[i] ?? x)) * u);
-      return { x: v[0], y: v[1], z: v[2], yaw: v[3], lean: v[4], pitch: v[5], steer: v[6], speed: v[7], flags: b.s[8], foot: b.s[8] & 16 && v.length === 12 ? { x: v[9], z: v[10], yaw: v[11] } : null };
+      return { x: v[0], y: v[1], z: v[2], yaw: v[3], lean: v[4], pitch: v[5], steer: v[6], speed: v[7], flags: b.s[8], foot: b.s[8] & 16 && v.length === 14 ? { x: v[9], z: v[10], yaw: b.s[11], hop: v[12], act: b.s[13] } : null };
     },
   };
   const addPlayer = p => {

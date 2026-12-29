@@ -96,8 +96,8 @@ for (const t of trails) {
   for (const p of road) if (Math.hypot(p.x - s.x, p.z - s.z) < Math.hypot(best.x - s.x, best.z - s.z)) best = p;
   for (let i = 0; i < Math.min(8, t.length); i++) t[i].y = lerp(best.y, t[i].y, i / 8);
 }
-export const river = spline([[FALLS.x, FALLS.z], [-390, -205], [-320, -150], [-255, -80], [-190, -30], [-105, 20]], false, 6);
 
+export const river = spline([[FALLS.x, FALLS.z], [-390, -205], [-320, -150], [-255, -80], [-190, -30], [-105, 20]], false, 6);
 // Spatial index of line segments for fast nearest-point queries.
 function index(paths, closed, reach) {
   const map = new Map(), S = 32;
@@ -128,12 +128,52 @@ export const nearRoad = index([road], true, 30);
 export const nearTrail = index(trails, false, 14);
 export const nearRiver = index([river], false, 22);
 
+// Rest stops: levelled pads beside the road. face = yaw that looks back toward the road.
+export const PAD = 13;
+export const sites = (HIMALAYA ? [
+  ['dhaba', 'tea', 'Pass View Dhaba', 245, 90], ['post', 'store', 'Khardung Trading Post', -70, -430], ['wheels', 'garage', 'High Road Puncture Shop', -5, 218],
+  ['lakecamp', 'camp-lake', 'Turquoise Lake Camp', -106, 174], ['cliffcamp', 'camp-view', 'Ledge Camp', -240, -400], ['valleycamp', 'camp-forest', 'Valley Camp', -300, 70],
+] : [
+  ['tea', 'tea', 'Marta’s Tea Stall', 130, 190], ['post', 'store', 'Summit Trading Post', 0, -405], ['wheels', 'garage', 'Halfway Workshop', 310, -130],
+  ['lakecamp', 'camp-lake', 'Lakeside Camp', -106, 174], ['viewcamp', 'camp-view', 'Ridge Lookout Camp', -240, -400], ['forestcamp', 'camp-forest', 'Pinewood Camp', -330, -90],
+]).map(([id, style, name, ax, az]) => {
+  let i = 0;
+  road.forEach((p, k) => { if (Math.hypot(p.x - ax, p.z - az) < Math.hypot(road[i].x - ax, road[i].z - az)) i = k; });
+  // the lake camp sits on the shore at the end of its own trail, not beside the road
+  if (style === 'camp-lake') {
+    const x = ax - 9, z = az + 6;
+    return { id, style, name, x, z, y: Math.max(1.8, base(x, z)), face: Math.atan2(-150 - x, 205 - z), road: i };
+  }
+  // walk along the road until there is a spot clear of water, other road loops and the old buildings
+  let best = null;
+  for (let o = 0; o < 40; o++) {
+    const k = (i + (o % 2 ? (o + 1) / 2 : -o / 2) * 3 + road.length * 2) % road.length;
+    const p = road[k], q = road[(k + 1) % road.length], yaw = Math.atan2(q.x - p.x, q.z - p.z);
+    for (const side of [1, -1]) {
+      const dist = ROAD_HALF + PAD + 1.5, x = p.x + Math.cos(yaw) * side * dist, z = p.z - Math.sin(yaw) * side * dist;
+      const ring = [0, 1, 2, 3, 4, 5, 6, 7].map(a => base(x + Math.cos(a * 0.785) * PAD, z + Math.sin(a * 0.785) * PAD));
+      let cost = Math.abs(base(x, z) - p.y) + (Math.max(...ring) - Math.min(...ring)) * 0.5 + o * 0.15;
+      if (Math.min(...ring) < 1) cost += 30;
+      if (nearRiver(x, z).d < PAD + 12) cost += 100;
+      for (let r = 0; r < road.length; r += 2) if (Math.hypot(road[r].x - x, road[r].z - z) < dist - 2) { cost += 100; break; }
+      if (Math.hypot(x - 270, z + 18) < 32 || (x > -90 && x < 40 && z > 175 && z < 265) || Math.hypot(x - 40, z + 390) < 22) cost += 100;
+      if (!best || cost < best.cost) best = { cost, x, z, y: p.y - 0.25, face: Math.atan2(p.x - x, p.z - z), road: k };
+    }
+  }
+  return { id, style, name, x: best.x, z: best.z, y: best.y, face: best.face, road: best.road };
+});
+export const nearSite = (x, z) => { let d = Infinity, site = null; for (const s of sites) { const e = Math.hypot(x - s.x, z - s.z); if (e < d) { d = e; site = s; } } return { d, site }; };
+
 function shape(x, z) {
   let h = base(x, z);
   const t = nearTrail(x, z);
   h = lerp(h, t.y - 0.12, smooth(TRAIL_HALF + 8, TRAIL_HALF + 1, t.d));
   const r = nearRoad(x, z);
   h = lerp(h, r.y - 0.25, smooth(ROAD_HALF + 22, ROAD_HALF + 3, r.d));
+  for (const site of sites) {
+    const d = Math.hypot(x - site.x, z - site.z);
+    if (d < PAD + 14 && r.d > ROAD_HALF + 2) h = lerp(h, site.y, smooth(PAD + 14, PAD + 1, d));
+  }
   const w = nearRiver(x, z); // carved last, so the road bridges it
   if (w.d < 18) h = Math.min(h, lerp(-2.2, h, smooth(5, 18, w.d)));
   return h;
@@ -162,6 +202,7 @@ export function ground(x, z) {
   if (y < WATER - 0.15) return { y, surface: 'water' };
   const t = nearTrail(x, z);
   if (t.d < TRAIL_HALF) return { y: Math.max(t.y, y), surface: 'dirt' };
+  if (sites.some(s => Math.abs(x - s.x) < PAD && Math.abs(z - s.z) < PAD && Math.hypot(x - s.x, z - s.z) < PAD)) return { y, surface: 'gravel' };
   if (y > SNOWLINE) return { y, surface: 'snow' };
   if (y < 1.7 && nearRiver(x, z).d < 16) return { y, surface: 'mud' };
   if (y < 1.6) return { y, surface: 'gravel' };
@@ -198,7 +239,7 @@ export function spawnPoint(slot = 0) {
 export function layout() {
   const rand = rng(1907), trees = [], rocks = [], flowers = [];
   const clear = (x, z, m) => nearRoad(x, z).d > ROAD_HALF + m && nearTrail(x, z).d > TRAIL_HALF + m * 0.6 && nearRiver(x, z).d > 9
-    && places.every(p => Math.hypot(x - p.x, z - p.z) > p.r * 0.75);
+    && places.every(p => Math.hypot(x - p.x, z - p.z) > p.r * 0.75) && nearSite(x, z).d > PAD + 1 + m * 0.5;
   for (let i = 0; i < 26000 && trees.length < 7000; i++) {
     const x = rand() * 1400 - 700, z = rand() * 1400 - 700, y = height(x, z);
     if (HIMALAYA ? y > 14 || y < 1.8 || rand() > 0.05 || !clear(x, z, 4) : y < 1.8 || y > SNOWLINE + 18 || noise(x * 0.011 + 5, z * 0.011) < 0.47 || !clear(x, z, 4)) continue;

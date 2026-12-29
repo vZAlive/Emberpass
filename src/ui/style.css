@@ -59,8 +59,19 @@ h2 { font-weight:500; font-size:22px; margin-bottom:12px; }
 .tb { position:fixed; z-index:5; border-radius:50%; padding:0; background:var(--glass); touch-action:none; display:flex; flex-direction:column; align-items:center; justify-content:center; }
 .tb b { font-size:22px; line-height:1; } .tb small { font-size:10px; color:var(--dim); }
 .tb.held { background:rgba(255,154,74,.5); transform:scale(.94); }
-#touch.editing .tb { z-index:20; border:2px dashed var(--ember); }
-@media (pointer:fine) { #touch:not(.editing) { display:none; } }
+@media (pointer:fine) { #touch { display:none; } }
+#joy.fixed { display:grid; }
+#use { position:fixed; z-index:6; left:50%; bottom:max(112px,calc(env(safe-area-inset-bottom) + 112px)); transform:translateX(-50%); background:var(--glass); border-color:var(--ember); border-radius:30px; white-space:nowrap; max-width:92vw; overflow:hidden; text-overflow:ellipsis; }
+#layout { position:fixed; inset:0; z-index:20; background:rgba(8,10,16,.25); touch-action:none; }
+#layout .stage .tb { z-index:21; border:2px dashed var(--ember); touch-action:none; }
+#layout .stage .tb.sel { border-style:solid; background:rgba(255,154,74,.35); }
+#layout .bar-top { position:fixed; z-index:22; left:50%; top:max(64px,env(safe-area-inset-top)); transform:translateX(-50%); width:min(560px,96vw); max-height:52vh; overflow:auto; background:var(--glass); backdrop-filter:blur(14px); border:1px solid var(--line); border-radius:16px; padding:10px; display:flex; flex-direction:column; gap:8px; font-size:13px; }
+#layout .bar-top button, #layout .bar-top select { padding:6px 10px; }
+#layout .sliders { display:grid; grid-template-columns:1fr 1fr; gap:2px 12px; }
+#layout .sliders label { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+#layout .sliders input { width:50%; }
+.keyrow { display:flex; justify-content:space-between; gap:10px; padding:7px 12px; text-align:left; }
+.dot { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:7px; vertical-align:-1px; border:1px solid var(--line); }
 #toasts { position:fixed; z-index:25; left:50%; top:62px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:6px; pointer-events:none; width:min(92vw,460px); }
 #toasts div { background:var(--glass); border:1px solid var(--line); border-radius:30px; padding:9px 18px; animation:in .35s; text-align:center; }
 #photo { position:fixed; z-index:12; right:12px; bottom:12px; background:var(--glass); border-radius:16px; padding:14px; display:flex; flex-direction:column; gap:6px; width:min(290px,80vw); font-size:13px; }
