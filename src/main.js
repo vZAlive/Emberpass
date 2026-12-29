@@ -444,7 +444,10 @@ async function boot() {
     };
     let shift = inp.shift;
     acc += dt;
-    while (acc >= 1 / 120) { if (!foot) step(state, { ...inp, shift }, spec, world, 1 / 120); shift = 0; acc -= 1 / 120; }
+    while (acc >= 1 / 120) {
+      if (!foot) { step(state, { ...inp, shift }, spec, world, 1 / 120); if (state.impact > 4) state.crash = Math.max(state.crash, Math.min(1.2, state.impact * 0.12)); }
+      shift = 0; acc -= 1 / 120;
+    }
     if (foot) { state.speed = state.accel = state.slip = 0; state.rpm = 0; }
     if (state.surface === 'water' && lastSurface !== 'water') audio.splash();
     lastSurface = state.surface;

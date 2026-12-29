@@ -47,3 +47,39 @@ const best = key => rows.reduce((a, b) => (key === 'top' ? b[key] > a[key] : b[k
 assert.ok(new Set([best('accel'), best('dirt'), best('top'), 'Hare 250']).size > 1, 'no single bike wins everything');
 assert.notEqual(best('dirt'), best('top'));
 console.log('physics: all checks passed');
+
+// ---- steering behaviour at different speeds ----
+const at = kmh => Object.assign(fresh(spec), { vz: kmh / 3.6 });
+const hold = (kmh, surface = 'asphalt', steer = 1, extra = {}) => {
+  const s = at(kmh), world = flat(surface, extra), v = kmh / 3.6;
+  const drag = () => Math.min(1, 0.02 + v * v * 0.6 * spec.drag / (spec.power * 1000 / Math.max(v, 4)));
+  let first = 0, halfLean = 0, t = 0, maxRate = 0, prev = 0;
+  while (t < 4) {
+    step(s, { ...idle, steer, throttle: s.speed < v ? Math.min(1, drag() + (v - s.speed) * 0.3) : 0 }, spec, world, DT); t += DT;
+    if (t < 0.15) first = Math.min(first, s.bar);
+    maxRate = Math.max(maxRate, Math.abs(s.yaw - prev) < 3 ? Math.abs(s.yaw - prev) / DT : 0); prev = s.yaw;
+  }
+  const radius = Math.hypot(s.vx, s.vz) / Math.max(1e-6, Math.abs(s.latAccel) / Math.hypot(s.vx, s.vz));
+  return { kmh, surface, lean: s.lean * 180 / Math.PI, radius, counter: first * 180 / Math.PI, bar: s.bar * 180 / Math.PI, speed: s.speed * 3.6, slip: s.slip };
+};
+console.log('\nfull lock held     lean°   radius   bar°   first 0.15 s bar°');
+const sweep = [10, 30, 60, 100, 160].map(k => hold(k));
+for (const r of sweep) console.log(`${String(r.kmh).padStart(4)} km/h asphalt ${r.lean.toFixed(1).padStart(6)} ${r.radius.toFixed(1).padStart(7)} m ${r.bar.toFixed(1).padStart(6)} ${r.counter.toFixed(2).padStart(8)}`);
+assert.ok(sweep[0].radius < 5 && sweep[0].bar > 20, 'tight low-speed turns with the bars turned');
+assert.ok(sweep[3].radius > 60 && sweep[3].bar < 5, 'wide arcs at speed with barely any bar angle');
+assert.ok(sweep[3].radius > sweep[0].radius * 15, '10 and 100 km/h turn very differently');
+assert.ok(sweep[0].lean < sweep[2].lean, 'leans less when slow');
+assert.ok(sweep[3].counter < -0.2 && sweep[0].counter > -0.2, 'countersteers at speed, not at walking pace');
+const radii = ['asphalt', 'dirt', 'gravel', 'mud', 'snow'].map(x => { const r = hold(60, x); console.log(`  60 km/h ${x.padEnd(8)} lean ${r.lean.toFixed(1)}°  radius ${r.radius.toFixed(0)} m`); return r.radius; });
+assert.ok(radii[0] < radii[2] && radii[2] < radii[3] && radii[3] < radii[4], 'looser ground means wider turns');
+assert.ok(hold(60, 'asphalt', 1, { wet: 1 }).radius > radii[0] * 1.1, 'wet asphalt turns wider');
+// smoothness: no instant lean, and it stands back up when released
+const soft = at(100); run(soft, spec, flat(), { steer: 1, throttle: 0.5 }, 0.1);
+assert.ok(Math.abs(soft.lean) < 0.12, 'no sudden lean');
+run(soft, spec, flat(), { steer: 1, throttle: 0.5 }, 2); run(soft, spec, flat(), { throttle: 0.5 }, 2);
+assert.ok(Math.abs(soft.lean) < 0.03 && Math.abs(soft.bar) < 0.01, 'returns upright and straight');
+const straight = at(120); run(straight, spec, flat(), { throttle: 0.6 }, 5);
+assert.ok(Math.abs(straight.x) < 0.01 && Math.abs(straight.yaw) < 0.001, 'holds a straight line hands-off');
+const trail = at(80); run(trail, spec, flat(), { steer: 1, throttle: 0.4 }, 2); const before = Math.abs(trail.lean); run(trail, spec, flat(), { steer: 1, front: 0.9 }, 0.8);
+assert.ok(Math.abs(trail.lean) < before - 0.15, 'braking in a corner stands the bike up');
+console.log('steering: all checks passed');

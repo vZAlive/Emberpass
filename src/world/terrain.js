@@ -44,7 +44,7 @@ function spline(pts, closed, step) {
   }
   return out;
 }
-function profileHeights(path, closed, window) {
+function profileHeights(path, closed, window, maxGrade) {
   const raw = path.map(p => Math.max(2.6, base(p.x, p.z)));
   let h = raw;
   for (let pass = 0; pass < 3; pass++) {
@@ -57,6 +57,20 @@ function profileHeights(path, closed, window) {
       return s / c;
     });
   }
+  // Ease anything steeper than a rideable gradient by cutting the crest and filling the dip.
+  const n = h.length, segs = closed ? n : n - 1;
+  for (let pass = 0; pass < 600; pass++) {
+    let changed = false;
+    for (let k = 0; k < segs; k++) {
+      const i = pass % 2 ? segs - 1 - k : k, j = (i + 1) % n;
+      const max = maxGrade * Math.hypot(path[j].x - path[i].x, path[j].z - path[i].z), d = h[j] - h[i];
+      if (Math.abs(d) > max + 0.005) { const fix = (Math.abs(d) - max) / 2 * Math.sign(d); h[i] += fix; h[j] -= fix; changed = true; }
+    }
+    if (!changed) break;
+  }
+  // Round off the corners that leaves, so crests do not launch the bike.
+  const at = i => h[closed ? (i + n) % n : Math.min(n - 1, Math.max(0, i))];
+  for (let pass = 0; pass < 4; pass++) h = h.map((_, i) => (at(i - 3) + at(i - 2) + at(i - 1) + at(i) + at(i + 1) + at(i + 2) + at(i + 3)) / 7);
   path.forEach((p, i) => { p.y = Math.max(2.6, h[i]); });
   return path;
 }
@@ -68,14 +82,14 @@ const ROUTE = HIMALAYA ? [
   [-30, 215], [130, 190], [245, 90], [215, -40], [310, -130], [390, -250], [280, -330], [330, -420],
   [180, -470], [40, -390], [-90, -445], [-240, -400], [-300, -290], [-230, -190], [-330, -90], [-300, 70], [-200, 175],
 ];
-export const road = profileHeights(spline(ROUTE, true, 4), true, 7);
+export const road = profileHeights(spline(ROUTE, true, 4), true, 7, 0.2);
 
 const start = road.reduce((a, p) => Math.hypot(p.x - 245, p.z - 90) < Math.hypot(a.x - 245, a.z - 90) ? p : a);
 export const trails = [
   [[start.x, start.z], [320, 130], [395, 120], [430, 40], [400, -40]],   // Eagle Rock viewpoint
   [[-300, -290], [-370, -270], [-420, -225], [-432, -236]],              // hidden falls
   [[-200, 175], [-150, 205], [-125, 190], [-106, 174]],                   // lakeside camp
-].map(p => profileHeights(spline(p, false, 4), false, 3));
+].map(p => profileHeights(spline(p, false, 4), false, 3, 0.3));
 // Trail starts meet the road at road height.
 for (const t of trails) {
   const s = t[0]; let best = road[0];
@@ -149,6 +163,7 @@ export function ground(x, z) {
   const t = nearTrail(x, z);
   if (t.d < TRAIL_HALF) return { y: Math.max(t.y, y), surface: 'dirt' };
   if (y > SNOWLINE) return { y, surface: 'snow' };
+  if (y < 1.7 && nearRiver(x, z).d < 16) return { y, surface: 'mud' };
   if (y < 1.6) return { y, surface: 'gravel' };
   return { y, surface: HIMALAYA ? 'gravel' : 'grass' };
 }

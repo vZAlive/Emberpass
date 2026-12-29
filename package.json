@@ -8,7 +8,7 @@
     "server": "node server/index.js",
     "build": "vite build",
     "start": "node server/index.js",
-    "test": "node test/physics.test.js && node test/multiplayer.test.js"
+    "test": "node test/physics.test.js && node test/ride.test.js && node test/multiplayer.test.js"
   },
   "dependencies": {
     "three": "^0.188.0",
