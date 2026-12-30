@@ -10,7 +10,7 @@ const MAX_ROOM = Math.min(Number(process.env.MAX_ROOM_SIZE || 16), 16);
 const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 const GRACE_MS = 30000;
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.json': 'application/json' };
 const WEATHERS = ['clear', 'cloudy', 'lightrain', 'heavyrain', 'storm', 'fog', 'snow', 'windy'];
 const MAPS = ['alpine', 'himalaya'];
 const EMOTES = ['wave', 'thumbs', 'laugh', 'sit', 'rev', 'flash', 'horn', 'warm'];
@@ -25,7 +25,8 @@ const server = http.createServer(async (req, res) => {
     const file = path.join(DIST, url === '/' ? 'index.html' : url);
     if (!file.startsWith(DIST + path.sep)) throw new Error('outside');
     const body = await readFile(file);
-    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
+    const cache = /^\/(models|tex|trees)\//.test(url) ? { 'cache-control': 'public, max-age=86400' } : {};
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', ...cache });
     res.end(body);
   } catch { res.writeHead(404); res.end('Not found. Run "npm run build" first.'); }
 });

@@ -3,6 +3,7 @@ import './ui/style.css';
 import * as T from './world/terrain.js';
 import { U, noiseTexture, setupShadows } from './world/materials.js';
 import { buildScenery } from './world/scenery.js';
+import { loadAssets } from './world/assets.js';
 import { createSky, createPrecipitation, WEATHER } from './world/sky.js';
 import { createPost } from './world/post.js';
 import { BIKES } from './bike/specs.js';
@@ -39,7 +40,14 @@ async function boot() {
   let csm = setupShadows(scene, camera, save.graphics.shadows);
   const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x4a3f2a, 0.4); scene.add(hemi);
   const sky = createSky(); scene.add(sky.mesh);
-  const scenery = buildScenery(scene);
+  const note = $('#loading p'), before = note.textContent;
+  const assets = SOLO_ONLY ? null : await loadAssets({
+    groundSize: save.graphics.shadows >= 2 ? 1024 : 512,
+    progress: pct => { note.textContent = `Loading scenery ${pct}%`; },
+  }).catch(e => { console.warn('Scenery assets unavailable, using simple shapes', e); return null; });
+  note.textContent = before;
+  await new Promise(r => setTimeout(r, 30));
+  const scenery = buildScenery(scene, assets);
   const precip = createPrecipitation(scene);
   let wildlife = createWildlife(scene, 1907);
   const post = createPost(renderer, scene, camera);
@@ -732,6 +740,18 @@ async function boot() {
     b.hidden = !text;
     const key = foot && !matchMedia('(pointer: coarse)').matches ? save.keys.use.replace('Key', '') + ' · ' : '';
     if (b.dataset.t !== key + text) { b.dataset.t = key + text; b.textContent = key + text; }
+    if (text) clearOfButtons(b);
+  }
+  // The prompt must never sit on top of a touch button the player has moved: lift it until it is clear.
+  function clearOfButtons(el) {
+    el.style.bottom = '';
+    const buttons = [...document.querySelectorAll('#touch .tb')].map(t => t.getBoundingClientRect()).filter(r => r.width);
+    for (let i = 0; i < 8; i++) {
+      const a = el.getBoundingClientRect();
+      const hit = buttons.find(r => a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top);
+      if (!hit) return;
+      el.style.bottom = `${innerHeight - hit.top + 8}px`;
+    }
   }
   setInterval(() => persist(save), 8000);
   addEventListener('pagehide', () => persist(save));
@@ -739,6 +759,6 @@ async function boot() {
   requestAnimationFrame(frame);
   $('#loading').style.opacity = 0;
   setTimeout(() => $('#loading').remove(), 900);
-  window.emberpass = { get state() { return state; }, get foot() { return foot; }, input, actions, scenery, sites: T.sites, get fps() { return fps; }, renderer, net, game, env, teleport: (x, z, yaw = 0) => resetBike({ x, z, yaw }) };
+  window.emberpass = { get state() { return state; }, get foot() { return foot; }, debugPeers: () => [...remotes.values()].map(r => ({ walking: !!r.walker, posture: r.posture || 0, speed: r.walker?.speed || 0, x: r.walker?.x, z: r.walker?.z })), input, actions, scenery, sites: T.sites, get fps() { return fps; }, renderer, net, game, env, teleport: (x, z, yaw = 0) => resetBike({ x, z, yaw }) };
 }
 boot().catch(e => { console.error(e); const p = $('#loading p'); if (p) p.textContent = 'Something went wrong while loading: ' + e.message; });

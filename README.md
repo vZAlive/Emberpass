@@ -12,7 +12,7 @@ Friends on the same Wi-Fi: give them `http://<your-computer's-IP>:8787`, then th
 While developing: `npm run dev` (page on :5173, server on :8787).
 
 ## Tests
-    npm test             # physics model and a real multi-client server test
+    npm test             # physics, walking, automated laps of both maps and a multi-client server test
 
 ## Environment variables (see .env.example)
 | Name | Where | Meaning |
@@ -45,15 +45,20 @@ clouds and height fog, screen-space ambient occlusion and light shafts (both own
 optional depth of field (photo mode) and speed blur, wind-blown vegetation, wet roads with puddles.
 
 Not implemented: WebGPU, screen-space or planar reflections (water and wet roads reflect the sky only),
-soft contact-hardening shadows, texture compression/streaming (all textures are generated), tunnels,
-fish, squirrels, decals beyond stripes, unlockable cosmetics, gamepad remapping, skinned (single-mesh) riders.
+soft contact-hardening shadows, asset streaming, tunnels, fish, squirrels, unlockable cosmetics,
+skinned (single-mesh) riders.
+
+Real 3D assets: rocks, pine and fir trees, undergrowth, grass, ground, road, wood, stone and tin surfaces and
+camp and shop props are photoscans (see CREDITS.md). Pines, firs and grass are drawn as flat pictures of the
+scans, so they look flat very close up. If a download fails, the game falls back to simple built-in shapes.
+To rebuild the assets, see the notes at the top of `tools/build-assets.mjs` and `tools/bake-trees.mjs`.
 
 Two maps: Alpine Escape and Himalayan Pass (same landmark layout in the valley, different route, terrain and look).
-Simplifications: bikes and riders are generated in code. For photographic quality, supply licensed .glb models. All models and sounds are made in code, so they are stylised,
-not photographic or recorded; engine and nature audio are synthesised. Sky colours are an art-directed
-approximation, not physical scattering. Each client simulates its own bike; the server rejects impossible
+Simplifications: motorcycles, riders, animals and buildings are still generated in code, so they are stylised.
+All sounds are synthesised. Sky colours are an art-directed approximation, not physical scattering.
+Each client simulates its own bike; the server rejects impossible
 jumps but is not a full server-side physics authority, and riders do not collide with each other.
 Weather also affects animals only in a basic way. Animals are roughly, not exactly, consistent between players.
 
 ## Assets and licences
-No third-party art or audio. Libraries: three (MIT), ws (MIT), vite (MIT).
+See CREDITS.md.

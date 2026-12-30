@@ -4,6 +4,8 @@ import * as T from './terrain.js';
 import { lit, U, windPatch } from './materials.js';
 import { canvasTexture } from '../bike/parts.js';
 import { createRestStops } from './reststops.js';
+import { createNature, fallsRocks } from './nature.js';
+import { boxUV } from './assets.js';
 
 const V = THREE.Vector3;
 
@@ -42,11 +44,46 @@ function leafy() {
 }
 const farTree = () => paint(new THREE.ConeGeometry(1.9, 7, 5).translate(0, 4, 0), 0x21442c);
 
-function terrainMesh(group) {
+// Photographic detail for the ground: each layer is divided by its average colour, so the map keeps its palette.
+const GROUND_GLSL = `
+  uniform mediump sampler2DArray uGround, uGroundN; uniform vec3 uAvg[5]; uniform float uDetail;
+  vec3 layer(float i, vec2 p) {
+    vec3 a = texture(uGround, vec3(p, i)).rgb, b = texture(uGround, vec3(p * 0.23 + 0.37, i)).rgb;
+    return mix(a, b, 0.4) / uAvg[int(i)];
+  }`;
+const GROUND_APPLY = `
+        float wr = mix(smoothstep(0.16, 0.3, slope + (n2.r - 0.5) * 0.14), smoothstep(0.2, 0.42, slope), uDry);
+        vec3 detail;
+        if (uDetail > 0.5) {
+          vec3 wn = normalize(vN);
+          float side = smoothstep(0.35, 0.65, abs(wn.x) / max(0.001, abs(wn.x) + abs(wn.z)));
+          vec3 rockT = layer(2.0, mix(vW.xy, vW.zy, side) * 0.11);
+          rockT = mix(layer(2.0, vW.xz * 0.11), rockT, smoothstep(0.08, 0.3, slope));
+          vec3 soil = mix(layer(0.0, vW.xz * 0.21), layer(1.0, vW.xz * 0.27), smoothstep(0.45, 0.62, n2.g));
+          soil = mix(soil, layer(3.0, vW.xz * 0.24), max(uDry, 1.0 - smoothstep(0.6, 2.2, vW.y)));
+          detail = mix(soil, rockT, wr);
+          detail = mix(detail, layer(4.0, vW.xz * 0.16), snowAmt);
+        } else {   // Low: a single picture per pixel
+          float id = wr > 0.5 ? 2.0 : uDry > 0.5 ? 3.0 : 0.0;
+          detail = mix(texture(uGround, vec3(vW.xz * 0.17, id)).rgb / uAvg[int(id)], vec3(1.0), snowAmt);
+        }
+        col *= clamp(mix(vec3(1.0), detail, 0.82), 0.25, 2.6);`;
+const GROUND_NORMAL = `
+        if (uDetail > 0.5) {
+          float wRock = smoothstep(0.14, 0.34, 1.0 - normalize(vN).y);
+          vec3 gn = texture(uGroundN, vec3(vW.xz * 0.21, uDry > 0.5 ? 2.0 : 0.0)).xyz * 2.0 - 1.0;
+          vec3 rn = texture(uGroundN, vec3(vW.xz * 0.11, 1.0)).xyz * 2.0 - 1.0;
+          vec2 bump = mix(gn.xy, rn.xy * 1.4, wRock) * (1.0 - 0.6 * uSnow);
+          normal = normalize(normal + (viewMatrix * vec4(bump.x, 0.0, -bump.y, 0.0)).xyz * 0.8);
+        }`;
+
+const groundDetail = { value: 1 };
+function terrainMesh(group, assets) {
   const mat = lit({ roughness: 0.95, metalness: 0 }, shader => {
+    if (assets) Object.assign(shader.uniforms, { uGround: { value: assets.ground.color }, uGroundN: { value: assets.ground.normal }, uAvg: { value: assets.ground.color.userData.average }, uDetail: groundDetail });
     Object.assign(shader.uniforms, { uNoise: U.noiseTex, uWet: U.wet, uSnow: U.snow, uTime: U.time, uCloud: U.cloud, uDry: { value: T.HIMALAYA ? 1 : 0 } });
     shader.vertexShader = 'varying vec3 vW; varying vec3 vN;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(position,1.0)).xyz; vN = normal;');
-    shader.fragmentShader = `uniform sampler2D uNoise; uniform float uWet, uSnow, uTime, uCloud, uDry; varying vec3 vW; varying vec3 vN;\n` + shader.fragmentShader
+    shader.fragmentShader = `uniform sampler2D uNoise; uniform float uWet, uSnow, uTime, uCloud, uDry; varying vec3 vW; varying vec3 vN;\n${assets ? GROUND_GLSL : ''}\n` + shader.fragmentShader
       .replace('#include <map_fragment>', `
         vec4 n1 = texture2D(uNoise, vW.xz * 0.004), n2 = texture2D(uNoise, vW.xz * 0.047), n3 = texture2D(uNoise, vW.xz * 0.31);
         float slope = 1.0 - normalize(vN).y;
@@ -64,6 +101,7 @@ function terrainMesh(group) {
         float snowAmt = max(smoothstep(${T.SNOWLINE - 12}.0, ${T.SNOWLINE + 22}.0, vW.y + (n1.r - 0.5) * 60.0), uSnow) * (1.0 - smoothstep(0.26, 0.5, slope));
         snowAmt *= 1.0 - uDry * smoothstep(0.35, 0.62, n2.r) * 0.85 * (1.0 - uSnow);   // wind-scoured patches
         col = mix(col, vec3(0.78,0.82,0.9), snowAmt);
+        ${assets ? GROUND_APPLY : ''}
         col *= 1.0 - uWet * 0.38 * (1.0 - snowAmt);
         float shade = texture2D(uNoise, vW.xz * 0.0011 + vec2(uTime * 0.0032, uTime * 0.0011)).r;
         col *= 1.0 - smoothstep(0.62 - uCloud * 0.3, 0.8 - uCloud * 0.25, shade) * 0.42;
@@ -73,7 +111,8 @@ function terrainMesh(group) {
         float e = 0.35;
         float h0 = texture2D(uNoise, vW.xz * 0.11).g, hx = texture2D(uNoise, (vW.xz + vec2(e,0.0)) * 0.11).g, hz = texture2D(uNoise, (vW.xz + vec2(0.0,e)) * 0.11).g;
         float amp = mix(0.5, 2.2, smoothstep(0.14, 0.34, 1.0 - normalize(vN).y));
-        normal = normalize(normal - (viewMatrix * vec4((hx - h0) * amp, 0.0, (hz - h0) * amp, 0.0)).xyz);`);
+        normal = normalize(normal - (viewMatrix * vec4((hx - h0) * amp, 0.0, (hz - h0) * amp, 0.0)).xyz);
+        ${assets ? GROUND_NORMAL : ''}`);
   });
   const chunks = [], Q = 25; // quads per chunk side at full detail
   const build = (ci, cj, step) => {
@@ -114,11 +153,15 @@ function terrainMesh(group) {
   return chunks;
 }
 
-function roadTexture(dirt) {
+function roadTexture(dirt, assets) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 512;
   const g = c.getContext('2d'), r = T.rng(dirt ? 5 : 9);
   g.fillStyle = dirt ? '#6d553a' : '#34353a'; g.fillRect(0, 0, 256, 512);
-  for (let i = 0; i < 14000; i++) { const v = (r() * (dirt ? 90 : 70) + 25) | 0; g.fillStyle = dirt ? `rgba(${v + 45},${v + 20},${v},.5)` : `rgba(${v},${v},${v + 4},.55)`; const s = r() * (dirt ? 4 : 2.4); g.fillRect(r() * 256, r() * 512, s, s); }
+  const photo = assets && (dirt || T.HIMALAYA ? assets.img.scree_c : assets.img.asphalt_c);
+  const grain = (alpha, mode) => { if (!photo) return; g.globalCompositeOperation = mode; g.globalAlpha = alpha; for (let x = 0; x < 2; x++) for (let y = 0; y < 4; y++) g.drawImage(photo, x * 128, y * 128, 128, 128); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; };
+  if (photo) grain(dirt ? 0.75 : 0.9, dirt ? 'luminosity' : 'source-over');
+  else for (let i = 0; i < 14000; i++) { const v = (r() * (dirt ? 90 : 70) + 25) | 0; g.fillStyle = dirt ? `rgba(${v + 45},${v + 20},${v},.5)` : `rgba(${v},${v},${v + 4},.55)`; const s = r() * (dirt ? 4 : 2.4); g.fillRect(r() * 256, r() * 512, s, s); }
+  if (photo && !dirt && !T.HIMALAYA) { g.fillStyle = 'rgba(20,21,26,.34)'; g.fillRect(0, 0, 256, 512); }
   if (dirt) { g.fillStyle = 'rgba(40,28,18,.35)'; g.fillRect(58, 0, 40, 512); g.fillRect(158, 0, 40, 512); }
   else {
     g.fillStyle = 'rgba(12,12,14,.22)'; g.fillRect(55, 0, 45, 512); g.fillRect(156, 0, 45, 512);
@@ -127,7 +170,8 @@ function roadTexture(dirt) {
   }
   if (!dirt && T.HIMALAYA) {
     g.fillStyle = '#9a7a52'; g.fillRect(0, 0, 256, 512);
-    for (let i = 0; i < 9000; i++) { const v = r() * 110 | 0, s = 1 + r() ** 3 * 9; g.fillStyle = 'rgba(' + (v + 90) + ',' + (v + 68) + ',' + (v + 42) + ',.75)'; g.beginPath(); g.ellipse(r() * 256, r() * 512, s, s * 0.7, r() * 3, 0, 7); g.fill(); g.fillStyle = 'rgba(40,28,16,.35)'; g.fillRect(r() * 256, r() * 512, s * 0.8, 1.5); }
+    if (photo) grain(0.8, 'luminosity');
+    else for (let i = 0; i < 9000; i++) { const v = r() * 110 | 0, s = 1 + r() ** 3 * 9; g.fillStyle = 'rgba(' + (v + 90) + ',' + (v + 68) + ',' + (v + 42) + ',.75)'; g.beginPath(); g.ellipse(r() * 256, r() * 512, s, s * 0.7, r() * 3, 0, 7); g.fill(); g.fillStyle = 'rgba(40,28,16,.35)'; g.fillRect(r() * 256, r() * 512, s * 0.8, 1.5); }
     g.fillStyle = 'rgba(70,50,30,.28)'; g.fillRect(50, 0, 48, 512); g.fillRect(158, 0, 48, 512);
   }
   const t = new THREE.CanvasTexture(c);
@@ -151,7 +195,11 @@ function ribbon(path, half, closed, lift, mat) {
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
   return m;
 }
-const roadMat = (map, dirt) => lit({ map, roughness: dirt ? 0.96 : 0.82, metalness: 0, side: THREE.DoubleSide }, shader => {
+const roadNormal = (assets, dirt) => {
+  if (!assets) return null;
+  const t = assets.tex('asphalt_n'); t.repeat.set(2, 4); return t;
+};
+const roadMat = (map, dirt, normalMap = null) => lit({ map, normalMap, roughness: dirt ? 0.96 : 0.82, metalness: 0, side: THREE.DoubleSide }, shader => {
   Object.assign(shader.uniforms, { uNoise: U.noiseTex, uWet: U.wet, uSnow: U.snow });
   shader.vertexShader = 'varying vec3 vW;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(position,1.0)).xyz;');
   shader.fragmentShader = 'uniform sampler2D uNoise; uniform float uWet, uSnow; varying vec3 vW;\n' + shader.fragmentShader
@@ -177,12 +225,19 @@ function waterMaterial() {
   });
 }
 
-function buildings(group, colliders) {
+function buildings(group, colliders, assets) {
   const wood = lit({ color: 0x7a5236, roughness: 0.85 }), stone = lit({ color: 0x8d877d, roughness: 0.92, flatShading: true });
   const roof = lit({ color: T.HIMALAYA ? 0x7a2318 : 0x8f3d2c, roughness: 0.75 }), plaster = lit({ color: 0xe6dcc6, roughness: 0.9 });
   const metal = lit({ color: 0xb8bcc2, roughness: 0.35, metalness: 0.9 }), dark = lit({ color: 0x24262b, roughness: 0.6 });
   const glow = new THREE.MeshStandardMaterial({ color: 0x20140a, emissive: 0xffb45c, emissiveIntensity: 0 });
+  const textured = new Map();
+  if (assets) {
+    const skin = (mat, name, tint) => { mat.map = assets.tex(name + '_c'); mat.normalMap = assets.tex(name + '_n'); mat.color.set(tint); mat.needsUpdate = true; textured.set(mat, name === 'stone' ? 0.45 : 0.55); };
+    skin(wood, 'wood', 0xd8c4ae); skin(stone, 'stone', 0xd5d0c8); skin(roof, 'metal', T.HIMALAYA ? 0xa8564a : 0xc06a55); skin(plaster, 'stone', 0xfff1d8);
+    stone.flatShading = false; plaster.normalScale.set(0.3, 0.3);
+  }
   const add = (mat, geo, x, y, z, ry = 0, parent = group) => {
+    if (textured.has(mat)) boxUV(geo, textured.get(mat));
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry;
     m.castShadow = m.receiveShadow = true; parent.add(m); return m;
   };
@@ -218,6 +273,10 @@ function buildings(group, colliders) {
   add(glow, box(8, 0.1, 5), 264, fy + 4.15, -18);
   house(280, -18, -Math.PI / 2, 6, 7);
 
+  if (assets) for (const [x, z, a] of [[256, -12, 0], [272, -12, Math.PI], [-62, 243, 1.5], [-16, 241, 1.8], [10, 232, 2.1]]) {
+    for (const p of assets.models.streetLamp) add(p.mat, p.geo, x, T.height(x, z), z, a);
+    colliders.push({ x, z, r: 0.2 });
+  }
   // Benches and viewpoint rails
   for (const [x, z, a] of [[404, -44, 1.9], [-425, -228, 0.8], [46, -381, 3.1], [-10, 184, 3.14]]) {
     const y = T.height(x, z);
@@ -296,7 +355,7 @@ function buildings(group, colliders) {
   return { glow };
 }
 
-function waterfall(group) {
+function waterfall(group, assets) {
   const uni = { uTime: U.time, uNoise: U.noiseTex, uLight: { value: 1 } };
   const mat = new THREE.ShaderMaterial({
     uniforms: uni, transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -309,7 +368,8 @@ function waterfall(group) {
   });
   const { x, z } = T.FALLS, top = 30, dir = new V(0.82, 0, 0.57).normalize();
   const cliff = lit({ color: 0x5b5550, roughness: 0.95, flatShading: true });
-  for (let i = 0; i < 16; i++) {
+  if (assets) fallsRocks(group, assets, x, z, dir);
+  else for (let i = 0; i < 16; i++) {
     const r = T.rng(i + 40), side = (i % 8) - 3.5;
     const m = new THREE.Mesh(jitter(new THREE.IcosahedronGeometry(6, 1), 4, i + 2), cliff);
     m.position.set(x - dir.x * (6 + r() * 4) + dir.z * side * 3.4, Math.max(T.height(x, z), 0) + (i < 8 ? 5 : 17) + r() * 5, z - dir.z * (6 + r() * 4) - dir.x * side * 3.4);
@@ -323,21 +383,8 @@ function waterfall(group) {
   return uni;
 }
 
-export function buildScenery(scene) {
-  const group = new THREE.Group(); scene.add(group);
-  const data = T.layout(), colliders = [];
-  const chunks = terrainMesh(group);
-
-  group.add(ribbon(T.road, T.ROAD_HALF, true, 0.02, roadMat(roadTexture(false), T.HIMALAYA)));
-  const dirtMat = roadMat(roadTexture(true), true);
-  for (const t of T.trails) group.add(ribbon(t.filter(p => T.nearRoad(p.x, p.z).d > T.ROAD_HALF + 1.5), T.TRAIL_HALF, false, 0.04, dirtMat));
-
-  const water = waterMaterial();
-  if (T.HIMALAYA) water.color.set(0x1a7a80);
-  const lake = new THREE.Mesh(new THREE.CircleGeometry(T.LAKE.r + 50, 72).rotateX(-Math.PI / 2), water);
-  lake.position.set(T.LAKE.x, T.WATER, T.LAKE.z); lake.receiveShadow = true; group.add(lake);
-  group.add(ribbon(T.river.map(p => ({ x: p.x, z: p.z, y: -0.02 })), 9, false, 0, water));
-
+// The original built-in shapes, used only when the downloaded assets are unavailable.
+function simpleNature(group, data, colliders) {
   // Trees in 200 m tiles: detailed up close, simple cones far away.
   const foliage = lit({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }, windPatch(0.035));
   const geos = { pine: pine(), leafy: leafy(), far: farTree() };
@@ -388,7 +435,7 @@ export function buildScenery(scene) {
     : new THREE.InstancedMesh(mergeGeometries(blade), lit({ color: 0x6d8a2c, roughness: 1, side: THREE.DoubleSide }, windPatch(0.5)), 14000);
   grass.frustumCulled = false; grass.receiveShadow = true; group.add(grass);
   const gAt = new V(1e9, 0, 1e9);
-  let density = 1, view = 1;
+  let density = 1;
   const scatter = c => {
     gAt.copy(c);
     const R = 55, step = 1.05 / Math.sqrt(Math.max(0.05, density));
@@ -405,9 +452,41 @@ export function buildScenery(scene) {
     grass.count = n; grass.instanceMatrix.needsUpdate = true;
   };
 
-  const lamps = buildings(group, colliders);
-  const fallUniforms = waterfall(group);
-  const rest = createRestStops(group, colliders);
+  return {
+    setDetail(d) { density = d; gAt.x = 1e9; },
+    update(cam, view) {
+      if (Math.hypot(cam.x - gAt.x, cam.z - gAt.z) > 9) scatter(cam);
+      for (const tile of treeTiles) {
+        const near = Math.hypot(cam.x - tile.x, cam.z - tile.z) < 300 * view;
+        for (const m of tile.near) m.visible = near;
+        tile.far.visible = !near;
+      }
+    },
+  };
+}
+
+export function buildScenery(scene, assets = null) {
+  const group = new THREE.Group(); scene.add(group);
+  const data = T.layout(), colliders = [];
+  const chunks = terrainMesh(group, assets);
+
+  group.add(ribbon(T.road, T.ROAD_HALF, true, 0.02, roadMat(roadTexture(false, assets), T.HIMALAYA, roadNormal(assets))));
+  const dirtMat = roadMat(roadTexture(true, assets), true, roadNormal(assets));
+  for (const t of T.trails) group.add(ribbon(t.filter(p => T.nearRoad(p.x, p.z).d > T.ROAD_HALF + 1.5), T.TRAIL_HALF, false, 0.04, dirtMat));
+
+  const water = waterMaterial();
+  if (T.HIMALAYA) water.color.set(0x1a7a80);
+  const lake = new THREE.Mesh(new THREE.CircleGeometry(T.LAKE.r + 50, 72).rotateX(-Math.PI / 2), water);
+  lake.position.set(T.LAKE.x, T.WATER, T.LAKE.z); lake.receiveShadow = true; group.add(lake);
+  group.add(ribbon(T.river.map(p => ({ x: p.x, z: p.z, y: -0.02 })), 9, false, 0, water));
+
+  const simple = assets ? null : simpleNature(group, data, colliders);
+  const nature = assets ? createNature(group, assets, data, colliders) : null;
+  let view = 1;
+
+  const lamps = buildings(group, colliders, assets);
+  const fallUniforms = waterfall(group, assets);
+  const rest = createRestStops(group, colliders, assets);
   colliders.push({ x: T.FALLS.x - 8, z: T.FALLS.z - 6, r: 12 });
 
   // Spatial hash for collision queries
@@ -418,21 +497,16 @@ export function buildScenery(scene) {
     hash.get(k).push(c);
   }
   return {
-    fallUniforms, rest,
+    fallUniforms, rest, nature,
     collidersNear(x, z) {
       const out = [], gx = Math.floor(x / 16), gz = Math.floor(z / 16);
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) out.push(...(hash.get((gx + i) * 4096 + gz + j) || []));
       return out;
     },
-    setDetail(d, v) { density = d; view = v; gAt.x = 1e9; },
+    setDetail(d, v) { view = v; groundDetail.value = d > 0.3 ? 1 : 0; nature?.setDetail(d, v); simple?.setDetail(d); },
     update(cam, t, night) {
-      if (Math.hypot(cam.x - gAt.x, cam.z - gAt.z) > 9) scatter(cam);
       for (const c of chunks) { const near = Math.hypot(cam.x - c.x, cam.z - c.z) < 300 * view; c.near.visible = near; c.far.visible = !near; }
-      for (const tile of treeTiles) {
-        const near = Math.hypot(cam.x - tile.x, cam.z - tile.z) < 300 * view;
-        for (const m of tile.near) m.visible = near;
-        tile.far.visible = !near;
-      }
+      nature?.update(cam); simple?.update(cam, view);
       lamps.glow.emissiveIntensity = night * 2.4;
       rest.update(cam, t, night);
     },

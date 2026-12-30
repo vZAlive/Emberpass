@@ -42,22 +42,18 @@ export function joyHome(save, mode) {
   const x = 90 * save.touch.joySize + 14;
   return [save.touch.hand === 'left' ? innerWidth - x : x, innerHeight - 90 * save.touch.joySize - 14];
 }
-// Move a round control until it clears the screen edges and every blocked rectangle.
+// The nearest spot to p where a round control is fully on screen and clear of every blocked rectangle.
 export function unOverlap(p, size, blocked, w = innerWidth, h = innerHeight) {
   const r = size / 2 + 4;
-  let { x, y } = p;
-  for (let pass = 0; pass < 24; pass++) {
-    let moved = false;
-    x = Math.min(w - r, Math.max(r, x)); y = Math.min(h - r, Math.max(r, y));
-    for (const b of blocked) {
-      const l = b.left - r, rt = b.right + r, t = b.top - r, bt = b.bottom + r;
-      if (x <= l || x >= rt || y <= t || y >= bt) continue;
-      // leave by the nearest side that is still on screen
-      const exits = [[l - x, 0, l >= r], [rt - x, 0, rt <= w - r], [0, t - y, t >= r], [0, bt - y, bt <= h - r]].filter(e => e[2]).sort((a, c) => Math.abs(a[0] + a[1]) - Math.abs(c[0] + c[1]));
-      if (!exits.length) continue;
-      x += exits[0][0]; y += exits[0][1]; moved = true;
+  const inside = (x, y) => ({ x: Math.min(w - r, Math.max(r, x)), y: Math.min(h - r, Math.max(r, y)) });
+  const clear = q => blocked.every(b => q.x <= b.left - r + 0.5 || q.x >= b.right + r - 0.5 || q.y <= b.top - r + 0.5 || q.y >= b.bottom + r - 0.5);
+  const start = inside(p.x, p.y);
+  if (clear(start)) return start;
+  for (let d = 4; d < Math.hypot(w, h); d += 4) {
+    for (let i = 0; i < 48; i++) {
+      const q = inside(start.x + Math.cos(i / 48 * Math.PI * 2) * d, start.y + Math.sin(i / 48 * Math.PI * 2) * d);
+      if (clear(q)) return q;
     }
-    if (!moved) break;
   }
-  return { x, y };
+  return start;
 }

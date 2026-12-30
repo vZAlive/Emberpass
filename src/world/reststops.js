@@ -5,11 +5,12 @@ import * as T from './terrain.js';
 import { lit } from './materials.js';
 import { V, at, box, cylX, ball, tube, pipe, canvasTexture } from '../bike/parts.js';
 import { createRider } from '../bike/rider.js';
+import { boxUV, centred } from './assets.js';
 
 const cyl = (r, h, seg = 12, r2 = r) => new THREE.CylinderGeometry(r2, r, h, seg);
 const block = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
-function palette() {
+function palette(assets) {
   const m = {}, M = (name, color, roughness = 0.85, extra = {}) => { m[name] = lit({ color, roughness, ...extra }); };
   const planks = canvasTexture(256, 256, g => {
     for (let i = 0; i < 8; i++) { const v = 120 + ((i * 47) % 60); g.fillStyle = `rgb(${v + 40},${v},${v - 45})`; g.fillRect(i * 32, 0, 32, 256);
@@ -30,11 +31,15 @@ function palette() {
   M('canvasRed', 0xb03a2a, 0.8, { side: THREE.DoubleSide }); M('canvasWhite', 0xe6dfcc, 0.8, { side: THREE.DoubleSide });
   m.glow = new THREE.MeshStandardMaterial({ color: 0x2a1c0c, emissive: 0xffb35a, emissiveIntensity: 0.2 });
   m.ember = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.9, 0.12) });
+  if (assets) {   // photographic wood, stone and tin
+    const skin = (name, set, tint) => { m[name].map = assets.tex(set + '_c'); m[name].normalMap = assets.tex(set + '_n'); m[name].color.set(tint); };
+    skin('wood', 'wood', 0xf0dcc4); skin('darkwood', 'wood', 0x9c8474); skin('stone', 'stone', 0xe0dbd2); skin('tin', 'metal', 0xc4d0d8); skin('red', 'metal', 0xc8503c);
+  }
   return m;
 }
 
-export function createRestStops(group, colliders) {
-  const mats = palette(), spots = [], fires = [], lights = [], keepers = [], steam = [];
+export function createRestStops(group, colliders, assets = null) {
+  const mats = palette(assets), spots = [], fires = [], lights = [], keepers = [], steam = [];
   const benches = [[404, -44, 1.9], [-425, -228, 0.8], [46, -381, 3.1], [-10, 184, 3.14]];   // viewpoint benches elsewhere
   for (const [x, z, a] of benches) spots.push({ type: 'seat', x, z, yaw: a, seat: 0.62, label: 'Sit on the bench' });
 
@@ -48,6 +53,17 @@ export function createRestStops(group, colliders) {
       parts.get(mat).push(at(geo.index ? geo.toNonIndexed() : geo, x, y, z, rx, ry, rz));
     };
     const solid = (x, z, r) => colliders.push({ ...world(x, z), r });
+    // place a downloaded model: fitted to a height or width, resting on the ground
+    const prop = (name, x, z, ry = 0, { y = 0, width, height, scale = 1, only } = {}) => {
+      if (!assets) return false;
+      const all = assets.models[name], c = centred(only ? all.filter(p => only.test(p.name)).slice(0, 1) : all);
+      const k = width ? width / Math.max(c.size.x, c.size.z) : height ? height / c.size.y : scale;
+      for (const p of c.parts) {
+        const mesh = new THREE.Mesh(p.geo, p.mat); mesh.position.set(x, y, z); mesh.rotation.y = ry; mesh.scale.setScalar(k);
+        mesh.castShadow = mesh.receiveShadow = true; root.add(mesh);
+      }
+      return true;
+    };
     const wall = (x1, z1, x2, z2) => { const n = Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 0.3); for (let i = 0; i <= n; i++) solid(x1 + (x2 - x1) * i / n, z1 + (z2 - z1) * i / n, 0.17); };
     const spot = (type, x, z, ry, label, extra = {}) => spots.push({ type, ...world(x, z), yaw: site.face + ry, label, site, ...extra });
     const sign = (text, sub, x, y, z, w = 3.2, bg = '#1f4d36', ry = 0) => {
@@ -62,16 +78,18 @@ export function createRestStops(group, colliders) {
     };
     const lantern = (x, y, z, post = true) => {
       if (post) { add('darkwood', cyl(0.05, y, 8), x, y / 2, z); solid(x, z, 0.1); }
+      if (prop('lantern', x, z, x + z, { y: y - 0.02, height: 0.36 })) { add('glow', cyl(0.04, 0.12, 8), x, y + 0.12, z); return; }
       add('black', cyl(0.09, 0.04, 8), x, y + 0.2, z); add('glow', cyl(0.065, 0.15, 8), x, y + 0.1, z); add('black', cyl(0.085, 0.035, 8), x, y + 0.01, z);
     };
     const lamp = (x, y, z, color, strength, range) => { const p = world(x, z); lights.push({ x: p.x, y: site.y + y, z: p.z, color, strength, range }); };
     const table = (x, z, w = 1.1, d = 0.7, h = 0.74) => {
+      if (w < 1 && prop('cafeSet', x, z, 0, { height: h, only: /table/i })) { solid(x, z, 0.35); return; }
       add('wood', block(w, 0.06, d), x, h, z);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) add('darkwood', block(0.07, h, 0.07), x + sx * (w / 2 - 0.09), h / 2, z + sz * (d / 2 - 0.09));
       solid(x, z, Math.min(w, d) * 0.45);
     };
     const stool = (x, z, ry) => {
-      add('wood', cyl(0.2, 0.06, 14), x, 0.44, z); for (let i = 0; i < 3; i++) add('darkwood', cyl(0.03, 0.44, 6), x + Math.cos(i * 2.1) * 0.12, 0.22, z + Math.sin(i * 2.1) * 0.12);
+      if (!prop('stool', x, z, ry, { height: 0.46 })) { add('wood', cyl(0.2, 0.06, 14), x, 0.44, z); for (let i = 0; i < 3; i++) add('darkwood', cyl(0.03, 0.44, 6), x + Math.cos(i * 2.1) * 0.12, 0.22, z + Math.sin(i * 2.1) * 0.12); }
       spot('seat', x, z, ry, 'Sit down', { seat: 0.47 });
     };
     const bench = (x, z, ry, seats = 2) => {
@@ -133,6 +151,8 @@ export function createRestStops(group, colliders) {
       for (const [tx, tz] of [[-2.3, 3.2], [2.3, 3.6]]) { table(tx, tz, 0.9, 0.9, 0.68); stool(tx - 0.85, tz, Math.PI / 2); stool(tx + 0.85, tz, -Math.PI / 2); add('white', cyl(0.04, 0.09, 10, 0.048), tx - 0.15, 0.76, tz + 0.1); }
       bench(-4.6, 0.6, Math.PI / 2, 2);
       for (const x of [-3.1, 3.1]) lantern(x, 2.45, 1.32, false);
+      if (prop('coffeeCart', 5.1, -1.3, -Math.PI / 2, { height: 1.55 })) solid(5.1, -1.3, 0.75);
+      prop('gas', 2.6, -2.6, 0, { height: 0.62 }); prop('barrel', -4, -3.2, 1, { height: 0.9 }) && solid(-4, -3.2, 0.35);
       lamp(0, 2.6, -1.2, 0xffb466, 16, 14); lamp(0, 2.3, 2.4, 0xffc074, 9, 12);
       for (const [x, z, c] of [[3.9, 0.9, 'red'], [3.9, 0.3, 'blue'], [-3.8, -2.6, 'green']]) { add(c, block(0.55, 0.36, 0.45), x, 0.18, z); solid(x, z, 0.3); }
     } else if (site.style === 'store') {
@@ -159,7 +179,9 @@ export function createRestStops(group, colliders) {
       bench(-2.4, 2.5, 0, 2); bench(2.4, 2.5, 0, 2);
       for (const x of [-1.25, 1.25]) lantern(x, 2.2, 1.9, false);
       lamp(0, 2.7, -1.2, 0xffbd78, 18, 12); lamp(0, 2.4, 2.8, 0xffb466, 8, 11);
-      backpack(4.3, 1.4, 'orange', 0.4); table(-4.9, 2.2); stool(-4.9, 3.05, Math.PI);
+      backpack(4.3, 1.4, 'orange', 0.4);
+      for (const [x, z, y, a] of [[-4.6, -2.8, 0, 0.2], [-4.6, -1.9, 0, -0.15], [-4.55, -2.5, 0.44, 0.5]]) prop('crate', x, z, a, { y, width: 0.85 });
+      solid(-4.6, -2.4, 0.8); prop('barrel', 4.5, -3.2, 2, { height: 0.95 }) && solid(4.5, -3.2, 0.35); table(-4.9, 2.2); stool(-4.9, 3.05, Math.PI);
     } else if (site.style === 'garage') {
       add('stone', block(8.6, 0.08, 7), 0, 0.02, -1);
       add('tin', block(8, 2.9, 0.12), 0, 1.45, -4.1); for (const x of [-4, 4]) add('tin', block(0.12, 2.9, 4.4), x, 1.45, -1.9);
@@ -174,6 +196,9 @@ export function createRestStops(group, colliders) {
       add('blue', cyl(0.32, 0.9, 16), 3.35, 0.45, -1.7); add('red', cyl(0.32, 0.9, 16), 3.35, 0.45, -1.0); solid(3.35, -1.35, 0.7);
       for (const x of [-0.45, 0.45]) add('metal', tube(V(x, 0, -1.7), V(0, 0.55, -1.5), 0.04)); add('black', block(0.5, 0.06, 0.7), 0, 0.58, -1.5); solid(0, -1.55, 0.45);
       add('rubber', new THREE.TorusGeometry(0.3, 0.09, 10, 24), 0, 0.92, -1.5, 0, Math.PI / 2); add('metal', cylX(0.05, 0.14), 0, 0.92, -1.5);
+      for (const [x, z, a] of [[4.5, -2.9, 0.3], [4.7, -2.5, 1.4], [4.4, -2.1, -0.4]]) prop('jerrycan', x, z, a, { height: 0.48 });
+      prop('barrel', -4.6, -2.2, 0, { height: 0.95 }) && solid(-4.6, -2.2, 0.35); prop('gas', -4.55, -1.4, 0, { height: 0.62 });
+      prop('crate', 0.7, -3.6, 0.1, { width: 0.8 });
       sign(site.name, 'repairs · fuel cans · luggage', 0, 3.55, 1.05, 4.6, '#1d3d66');
       keeper(1.7, -2.4, -0.3, { suit: 0x24486b, helmetColor: 0x17181c }, 'Talk to the mechanic');
       spot('shop', 1.5, -0.6, Math.PI, 'Talk to the mechanic', { menu: 'repair' });
@@ -217,17 +242,23 @@ export function createRestStops(group, colliders) {
         bench(0, 2.15, Math.PI, 2); bench(-2.15, -0.1, Math.PI / 2, 2);
         chair(2.0, -0.6, -Math.PI / 2 + 0.25, forest ? 'green' : 'blue'); chair(1.5, -1.9, -0.7, 'orange');
         spot('ground', -1.3, -1.6, 0.7, 'Sit on the ground', {});
-        table(5, 2.6, 1.8, 0.8); bench(5, 1.75, 0, 2); bench(5, 3.5, Math.PI, 2);
+        if (prop('picnicTable', 5, 2.6, Math.PI / 2, { height: 0.76 })) {
+          solid(4.5, 2.6, 0.45); solid(5.5, 2.6, 0.45);
+          for (const [z, ry] of [[1.72, 0], [3.48, Math.PI]]) for (const x of [4.65, 5.35]) spot('seat', x, z, ry, 'Sit at the picnic table', { seat: 0.46 });
+        } else { table(5, 2.6, 1.8, 0.8); bench(5, 1.75, 0, 2); bench(5, 3.5, Math.PI, 2); }
         add('metal', cyl(0.1, 0.16, 12), 4.7, 0.85, 2.6); add('white', cyl(0.04, 0.09, 10, 0.048), 5.2, 0.815, 2.75); add('red', box(0.3, 0.06, 0.22, 0.02), 5.5, 0.8, 2.5);
         spot('food', 4.1, 2.6, Math.PI / 2, 'Help yourself to tea', {});
         for (let i = 0; i < 9; i++) add('darkwood', cylX(0.11, 0.9), -5.4 + (i % 3) * 0.02, 0.11 + Math.floor(i / 4) * 0.2, 2.6 + (i % 4) * 0.23); solid(-5.4, 2.95, 0.55);
       }
       for (const [x, z] of view ? [[-5.6, -4], [5.6, -4], [0, 4]] : [[-3.4, 3], [3.4, 2.2], [-3, -3.6], [3, -4.2]]) lantern(x, 1.25, z);
+      prop('log', view ? -3.6 : -4.3, view ? 3.6 : 0.9, 1.3, { width: 2.4 }); prop('stump', view ? 3.8 : 3.7, view ? 3.4 : -0.2, 1, { width: 0.9 });
+      prop('crate', view ? -3.2 : -3.7, view ? -3 : -0.9, 0.6, { width: 0.6 });
       backpack(-3.1, -1.9, 'green', 0.8); backpack(2.9, 1.5, 'red', -2.2); backpack(-2.9, 2.4, 'blue', 2.4);
       add('darkwood', cyl(0.09, 2.1, 8), view ? -5.8 : -6.4, 1.05, view ? 3.2 : 4.6);
       sign(site.name, view ? 'sunset side ↓' : 'rest · share · leave no trace', view ? -5.8 : -6.4, 1.85, view ? 3.3 : 4.7, 2.2, '#4a3220');
     }
     for (const [name, list] of parts) {
+      if (assets && mats[name].map) list.forEach(g => boxUV(g, name === 'stone' ? 0.6 : 0.75));
       const mesh = new THREE.Mesh(mergeGeometries(list.map(g => { if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; })), mats[name]);
       mesh.castShadow = !['glow', 'ember', 'jar', 'soil'].includes(name); mesh.receiveShadow = true; root.add(mesh); list.forEach(g => g.dispose());
     }

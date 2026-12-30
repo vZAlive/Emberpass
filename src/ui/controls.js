@@ -5,7 +5,7 @@ import { h } from './panels.js';
 
 export function openLayoutEditor(game, onClose) {
   const { save, input } = game, before = structuredClone(save.touch), beforeControls = save.controls;
-  let mode = 'drive', selected = null, names, pos, joy;
+  let mode = 'drive', selected = null, names, pos, joy, more = innerHeight > 620, low = false;
   const root = h('div', { id: 'layout' }), stage = h('div', { class: 'stage' }), bar = h('div', { class: 'bar-top' });
   root.append(stage, bar); document.body.append(root);
   input.setEditing(true);
@@ -13,7 +13,7 @@ export function openLayoutEditor(game, onClose) {
 
   const load = () => { names = [...buttonList(save, mode)]; pos = placeButtons(save, mode); const [x, y] = joyHome(save, mode); joy = { x, y }; selected = null; };
   // Areas of the screen that hold other controls.
-  const reserved = () => ['#quick', '#map', '#speedo', '#layout .bar-top'].map(s => document.querySelector(s)).filter(e => e && !e.hidden).map(e => e.getBoundingClientRect()).filter(r => r.width);
+  const reserved = () => ['#quick', '#map', '#speedo'].map(s => document.querySelector(s)).filter(e => e && !e.hidden).map(e => e.getBoundingClientRect()).filter(r => r.width);
   const others = skip => [...names.filter(n => n !== skip).map(n => pos[n]), ...(skip === 'joy' ? [] : [{ ...joy, size: 120 * save.touch.joySize }])]
     .map(p => ({ left: p.x - p.size / 2, right: p.x + p.size / 2, top: p.y - p.size / 2, bottom: p.y + p.size / 2 }));
 
@@ -76,7 +76,7 @@ export function openLayoutEditor(game, onClose) {
     bar.replaceChildren(
       h('div', { class: 'row' }, tab('drive', 'Riding'), tab('walk', 'Walking'), preset, add,
         sel && !['throttle', 'jump'].includes(selected) ? h('button', { type: 'button', onclick: () => { names = names.filter(n => n !== selected); selected = null; store(); draw(); } }, 'Remove') : null),
-      h('div', { class: 'sliders' },
+      !more ? null : h('div', { class: 'sliders' },
         sel ? slider(`${BUTTONS[selected][1]} size`, 0.6, 1.8, 0.05, pos[selected].s || save.touch.custom?.[mode]?.pos[selected]?.s || 1, v => { const d = pos[selected], base = d.size / (d.s || save.touch.custom?.[mode]?.pos[selected]?.s || 1); d.s = v; d.size = base * v; const el = stage.querySelector(`[data-n="${selected}"]`); Object.assign(el.style, { width: d.size + 'px', height: d.size + 'px', left: d.x - d.size / 2 + 'px', top: d.y - d.size / 2 + 'px' }); store(); }) : null,
         slider('All button size', 0.7, 1.4, 0.05, t.size, v => { t.size = v; redraw(); }),
         slider('Opacity', 0.25, 1, 0.05, t.opacity, v => { t.opacity = v; stage.querySelectorAll('.tb').forEach(e => { e.style.opacity = v; }); }),
@@ -88,6 +88,8 @@ export function openLayoutEditor(game, onClose) {
         h('button', { type: 'button', onclick: () => { t.joyMode = t.joyMode === 'fixed' ? 'float' : 'fixed'; draw(); } }, t.joyMode === 'fixed' ? 'Stick: fixed' : 'Stick: floating'),
         h('button', { type: 'button', onclick: () => { t.hand = t.hand === 'left' ? 'right' : 'left'; if (t.preset === 'custom') { for (const m of Object.values(t.custom || {})) { for (const p of Object.values(m.pos)) p.x = 1 - p.x; if (m.joy) m.joy.x = 1 - m.joy.x; } } load(); draw(); } }, 'Mirror'),
         h('button', { type: 'button', onclick: () => { Object.assign(t, structuredClone(game.defaultTouch), { custom: {} }); save.controls = 'simple'; load(); draw(); } }, 'Reset'),
+        h('button', { type: 'button', onclick: () => { more = !more; toolbar(); } }, more ? 'Fewer options' : 'Sizes…'),
+        h('button', { type: 'button', onclick: () => { low = !low; bar.classList.toggle('low', low); } }, 'Move panel'),
         h('button', { type: 'button', onclick: () => close(false) }, 'Cancel'),
         h('button', { type: 'button', class: 'go', onclick: () => close(true) }, 'Save')));
   }
